@@ -155,7 +155,6 @@ function AdminAppContent({ modules }: { modules: readonly AdmModule[] }) {
                     {!desktop && (
                         <IconButton
                             color="inherit"
-                            edge="start"
                             aria-label="Open administration navigation"
                             onClick={() => setMobileNavigationOpen(true)}
                             sx={{ mr: 1 }}
