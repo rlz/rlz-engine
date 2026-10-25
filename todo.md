@@ -2,6 +2,8 @@
 
 Future work, kept separate from current behavior. Add only agreed or clearly actionable items and update the list as work is completed.
 
+- [x] Enable Oxlint's type-aware `typescript/no-deprecated` rule and update deprecated API usages found by it.
+
 - [x] Подготовлен `rlz-engine@1.0.69`: `AdminApp` использует круглую иконку выхода, меньшие отступы основной области и всю доступную ширину контента. Публикация остаётся за пользователем.
 - [x] Подготовлен `rlz-engine@1.0.70`: Certificate admin RPC принимает строку либо sync/async domain provider, вычисляя домен при запросе статуса. Публикация остаётся за пользователем.
 - [x] Подготовлен `rlz-engine@1.0.71`: первая версия новой админ-навигации на React Router и улучшенный модуль аудит-логов. Публикация остаётся за пользователем.

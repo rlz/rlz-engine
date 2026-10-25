@@ -34,8 +34,8 @@ export interface RpcCookieOptions {
 interface RpcEndpointCommon<BodyT extends object, RespT extends object> {
     readonly v: number
     readonly name: string
-    readonly bodySchema: z.Schema<BodyT>
-    readonly respSchema: z.Schema<RespT>
+    readonly bodySchema: z.ZodType<BodyT>
+    readonly respSchema: z.ZodType<RespT>
 }
 
 interface RpcEndpointAnon<BodyT extends object = object, RespT extends object = object> extends RpcEndpointCommon<BodyT, RespT> {
@@ -69,8 +69,8 @@ export type RpcEndpoint<BodyT extends object = object, RespT extends object = ob
 export interface RpcEndpointInfo {
     v: number
     name: string
-    bodySchema: z.Schema
-    respSchema: z.Schema
+    bodySchema: z.ZodType
+    respSchema: z.ZodType
 }
 
 export type RegisteredRpcEndpoint = RpcEndpoint<object, object, any>
@@ -99,8 +99,8 @@ export function rpc(name: string) {
 export interface AdmRpcEndpoint<BodyT extends object = object, RespT extends object = object> {
     readonly v: number
     readonly name: string
-    readonly bodySchema: z.Schema<BodyT>
-    readonly respSchema: z.Schema<RespT>
+    readonly bodySchema: z.ZodType<BodyT>
+    readonly respSchema: z.ZodType<RespT>
     readonly action: (body: { [k in keyof BodyT]: BodyT[k] }) =>
         | { [k in keyof RespT]: RespT[k] }
         | Promise<{ [k in keyof RespT]: RespT[k] }>

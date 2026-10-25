@@ -133,7 +133,7 @@ function generateTypedClient<BuilderT extends { name: string }>(
                 F.createImportDeclaration(
                     undefined,
                     F.createImportClause(
-                        false,
+                        undefined,
                         undefined,
                         F.createNamedImports(
                             [...typeImports].map((name) => F.createImportSpecifier(true, undefined, F.createIdentifier(name)))
