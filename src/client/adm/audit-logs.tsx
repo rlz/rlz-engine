@@ -18,7 +18,7 @@ import {
     Typography
 } from '@mui/material'
 import { ContentCopy } from '@mui/icons-material'
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState, useTransition } from 'react'
 import { alpha, useTheme } from '@mui/material/styles'
 
 import { admRpcCall, type AdmAuthParam } from '../rpc.js'
@@ -75,6 +75,7 @@ interface AuditLogRowProps {
     dataKeys: readonly string[]
     columnWidths: Record<string, number>
     selected: boolean
+    selectionMode: boolean
     onSelect: (id: number, selected: boolean) => void
     onCopy: (record: AuditEntry) => void
 }
@@ -83,10 +84,9 @@ interface AuditLogRowCellsProps {
     record: AuditEntry
     dataKeys: readonly string[]
     columnWidths: Record<string, number>
-    onCopy: (record: AuditEntry) => void
 }
 
-const AuditLogRowCells = React.memo(function AuditLogRowCells({ record, dataKeys, columnWidths, onCopy }: AuditLogRowCellsProps) {
+const AuditLogRowCells = React.memo(function AuditLogRowCells({ record, dataKeys, columnWidths }: AuditLogRowCellsProps) {
     return (
         <>
             <TableCell
@@ -131,23 +131,7 @@ const AuditLogRowCells = React.memo(function AuditLogRowCells({ record, dataKeys
                     textOverflow: 'ellipsis'
                 }}
             >
-                <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', minWidth: 0 }}>
-                    <Typography
-                        component="span"
-                        variant="body2"
-                        sx={{ overflow: 'hidden', whiteSpace: 'pre', textOverflow: 'ellipsis', flex: 1 }}
-                    >
-                        {record.type}
-                    </Typography>
-                    <IconButton
-                        size="small"
-                        aria-label={`Copy audit entry ${record.id} as JSON`}
-                        title="Copy entry JSON"
-                        onClick={() => onCopy(record)}
-                    >
-                        <ContentCopy fontSize="inherit" />
-                    </IconButton>
-                </Stack>
+                {record.type}
             </TableCell>
             {dataKeys.map((key) => (
                 <TableCell
@@ -167,18 +151,29 @@ const AuditLogRowCells = React.memo(function AuditLogRowCells({ record, dataKeys
     )
 })
 
-const AuditLogRow = React.memo(function AuditLogRow({ record, dataKeys, columnWidths, selected, onSelect, onCopy }: AuditLogRowProps) {
+const AuditLogRow = React.memo(function AuditLogRow({ record, dataKeys, columnWidths, selected, selectionMode, onSelect, onCopy }: AuditLogRowProps) {
     return (
         <TableRow hover>
             <TableCell padding="checkbox">
-                <Checkbox
-                    size="small"
-                    aria-label={`Select audit entry ${record.id}`}
-                    checked={selected}
-                    onChange={(event) => onSelect(record.id, event.target.checked)}
-                />
+                {selectionMode ? (
+                    <Checkbox
+                        size="small"
+                        aria-label={`Select audit entry ${record.id}`}
+                        checked={selected}
+                        onChange={(event) => onSelect(record.id, event.target.checked)}
+                    />
+                ) : (
+                    <IconButton
+                        size="small"
+                        aria-label={`Copy audit entry ${record.id} as JSON`}
+                        title="Copy entry JSON"
+                        onClick={() => onCopy(record)}
+                    >
+                        <ContentCopy fontSize="inherit" />
+                    </IconButton>
+                )}
             </TableCell>
-            <AuditLogRowCells record={record} dataKeys={dataKeys} columnWidths={columnWidths} onCopy={onCopy} />
+            <AuditLogRowCells record={record} dataKeys={dataKeys} columnWidths={columnWidths} />
         </TableRow>
     )
 })
@@ -195,9 +190,11 @@ interface AuditRecordListProps {
 function AuditRecordList({ records, dataKeys, columnWidths, tableWidth, columnHeader, copyEntries }: AuditRecordListProps) {
     // Keep selection local so checkbox updates do not rerender the filters or date controls.
     const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(() => new Set())
+    const [selectionMode, setSelectionMode] = useState(false)
+    const [, startTransition] = useTransition()
     const visibleIds = React.useMemo(() => records.map(({ id }) => id), [records])
-    const selectedVisibleRecords = records.filter(({ id }) => selectedIds.has(id))
-    const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id))
+    const selectedVisibleRecords = React.useMemo(() => records.filter(({ id }) => selectedIds.has(id)), [records, selectedIds])
+    const allVisibleSelected = selectedVisibleRecords.length > 0 && selectedVisibleRecords.length === visibleIds.length
     const selectRecord = useCallback((id: number, selected: boolean) => {
         setSelectedIds((current) => {
             if (current.has(id) === selected) return current
@@ -209,16 +206,18 @@ function AuditRecordList({ records, dataKeys, columnWidths, tableWidth, columnHe
     }, [])
     const selectVisibleRecords = useCallback(
         (selected: boolean) => {
-            setSelectedIds((current) => {
-                const next = new Set(current)
-                for (const id of visibleIds) {
-                    if (selected) next.add(id)
-                    else next.delete(id)
-                }
-                return next
+            startTransition(() => {
+                setSelectedIds((current) => {
+                    const next = new Set(current)
+                    for (const id of visibleIds) {
+                        if (selected) next.add(id)
+                        else next.delete(id)
+                    }
+                    return next
+                })
             })
         },
-        [visibleIds]
+        [startTransition, visibleIds]
     )
     const copyEntry = useCallback(
         (record: AuditEntry) => {
@@ -230,12 +229,25 @@ function AuditRecordList({ records, dataKeys, columnWidths, tableWidth, columnHe
     return (
         <Stack sx={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1, px: 1, py: 0.5 }}>
-                <Button size="small" disabled={!records.length} onClick={() => void copyEntries(records)}>
-                    Copy visible JSON
-                </Button>
-                <Button size="small" disabled={!selectedVisibleRecords.length} onClick={() => void copyEntries(selectedVisibleRecords)}>
-                    Copy selected ({selectedVisibleRecords.length})
-                </Button>
+                {selectionMode ? (
+                    <>
+                        <Button size="small" disabled={!selectedVisibleRecords.length} onClick={() => void copyEntries(selectedVisibleRecords)}>
+                            Copy selected ({selectedVisibleRecords.length})
+                        </Button>
+                        <Button size="small" onClick={() => startTransition(() => setSelectionMode(false))}>
+                            Done
+                        </Button>
+                    </>
+                ) : (
+                    <>
+                        <Button size="small" disabled={!records.length} onClick={() => void copyEntries(records)}>
+                            Copy all
+                        </Button>
+                        <Button size="small" onClick={() => startTransition(() => setSelectionMode(true))}>
+                            Select
+                        </Button>
+                    </>
+                )}
             </Stack>
             <Stack sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
                 <Table size="small" stickyHeader sx={{ tableLayout: 'fixed', width: tableWidth, minWidth: '100%' }}>
@@ -253,13 +265,15 @@ function AuditRecordList({ records, dataKeys, columnWidths, tableWidth, columnHe
                     <TableHead>
                         <TableRow>
                             <TableCell padding="checkbox">
-                                <Checkbox
-                                    size="small"
-                                    aria-label="Select all visible audit entries"
-                                    checked={allVisibleSelected}
-                                    indeterminate={selectedVisibleRecords.length > 0 && !allVisibleSelected}
-                                    onChange={(event) => selectVisibleRecords(event.target.checked)}
-                                />
+                                {selectionMode && (
+                                    <Checkbox
+                                        size="small"
+                                        aria-label="Select all visible audit entries"
+                                        checked={allVisibleSelected}
+                                        indeterminate={selectedVisibleRecords.length > 0 && !allVisibleSelected}
+                                        onChange={(event) => selectVisibleRecords(event.target.checked)}
+                                    />
+                                )}
                             </TableCell>
                             {columnHeader('time', 'Time', 230)}
                             {columnHeader('level', 'Level', 90)}
@@ -277,6 +291,7 @@ function AuditRecordList({ records, dataKeys, columnWidths, tableWidth, columnHe
                                 dataKeys={dataKeys}
                                 columnWidths={columnWidths}
                                 selected={selectedIds.has(record.id)}
+                                selectionMode={selectionMode}
                                 onSelect={selectRecord}
                                 onCopy={copyEntry}
                             />
