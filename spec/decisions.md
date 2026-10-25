@@ -132,9 +132,9 @@ Use `cliCommand()` for commands with parsed arguments. It keeps the `cmd-ts` par
 
 ## Provide client API generation from backend endpoints
 
-**Decision:** The engine provides a generator that derives typed RPC client methods from backend endpoint registrations and their schemas. A demo consumer was removed from this repository; applications can use the generator in their own build process.
+**Decision:** The engine provides a generator that derives typed RPC client methods from backend endpoint registrations and their schemas. The former general sample application was removed; the current disposable administration demo is kept under `demo/admin` and remains outside the published package.
 
-**Reason:** This keeps client method names, versions, and data types derived from the server contract instead of maintaining a parallel handwritten definition.
+**Reason:** This keeps client method names, versions, and data types derived from the server contract instead of maintaining a parallel handwritten definition. Keeping the UI demo in its own directory lets maintainers delete it without changing the package layout and gives administration work a place for quick visual review.
 
 **Implementation status:** `generateClient()` builds typed methods from `Rpc` declarations; `generateAdmClient()` builds a separate `ADM_RPC_CLIENT` from `AdmRpc` declarations. Administrative methods require an `AdmAuthParam` and use `admRpcCall()` to send the Bearer secret to `/.adm/rpc/...`. Keeping separate generated surfaces prevents the admin secret from being confused with user credentials.
 

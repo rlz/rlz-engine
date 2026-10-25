@@ -211,6 +211,8 @@ const modules: AdmModule[] = [
 <AdminApp modules={modules} />
 ```
 
+The disposable administration demo in `demo/admin` runs the shell and audit-log module directly from `src/`, with in-memory example records and mocked administrative RPC. Run `npm run demo` from the repository root to start Vite with live source updates; the demo credential is `demo-admin-secret`. The directory is not part of the published package and can be removed independently.
+
 Administration modules can use the shared in-memory auth state for protected RPC calls. Pair each `setAdminSecret()` call with `clearAdminSecret()` for the same owner; `getAdminAuth()` returns the current `AdmAuthParam` or throws when no module owns an authenticated session.
 
 ## Shared utilities

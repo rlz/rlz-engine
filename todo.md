@@ -10,3 +10,12 @@ Future work, kept separate from current behavior. Add only agreed or clearly act
 
 - Replace the TypeScript 6 Compiler API compatibility package with TypeScript 7 when TypeScript 7 exposes a suitable API and `zod-to-ts` supports it.
 - Add a reusable project scaffold and refresh utility for the canonical application setup, including managed Oxlint/Oxfmt settings that preserve unrelated project configuration.
+- [x] Add JSON copy actions to the audit-log interface for one entry, all visible entries, or selected entries.
+- Provide a reusable standalone modal for displaying complete formatted JSON, opened when a user clicks a JSON cell in the audit-log table.
+- Extend the audit-log API to expose all available modules and their entry types, then add convenient interface filters for modules and entry types without requiring manual text entry.
+- Add a timeline bar chart to the audit-log interface showing the number of matching entries and their distribution over time.
+- Allow the audit-log interface to use custom row renderers selected by module and entry type.
+- Let users reorder and hide audit-log fields in the interface, and persist those display preferences in the browser.
+- Keep the audit-log table header fixed while scrolling vertically.
+- Make audit-log table columns resizable on mobile devices.
+- Preserve relative date ranges selected in the audit-log interface and recalculate them when refreshing. Previous/next navigation should convert the range to absolute dates, stepping from the range currently displayed rather than from the time of the button click.

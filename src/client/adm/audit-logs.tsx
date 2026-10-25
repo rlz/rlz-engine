@@ -3,8 +3,11 @@ import {
     Box,
     Button,
     ButtonGroup,
+    Checkbox,
     Chip,
+    IconButton,
     Paper,
+    Snackbar,
     Stack,
     Table,
     TableBody,
@@ -14,6 +17,7 @@ import {
     TextField,
     Typography
 } from '@mui/material'
+import { ContentCopy } from '@mui/icons-material'
 import React, { useCallback, useEffect, useState } from 'react'
 import { alpha, useTheme } from '@mui/material/styles'
 
@@ -66,6 +70,224 @@ function toDateTimeLocal(date: Date): string {
     return localDate.toISOString().slice(0, 19)
 }
 
+interface AuditLogRowProps {
+    record: AuditEntry
+    dataKeys: readonly string[]
+    columnWidths: Record<string, number>
+    selected: boolean
+    onSelect: (id: number, selected: boolean) => void
+    onCopy: (record: AuditEntry) => void
+}
+
+interface AuditLogRowCellsProps {
+    record: AuditEntry
+    dataKeys: readonly string[]
+    columnWidths: Record<string, number>
+    onCopy: (record: AuditEntry) => void
+}
+
+const AuditLogRowCells = React.memo(function AuditLogRowCells({ record, dataKeys, columnWidths, onCopy }: AuditLogRowCellsProps) {
+    return (
+        <>
+            <TableCell
+                sx={{
+                    width: columnWidths.time ?? 230,
+                    overflow: 'hidden',
+                    whiteSpace: 'pre',
+                    textOverflow: 'ellipsis'
+                }}
+            >
+                {new Date(record.time).toISOString()}
+            </TableCell>
+            <TableCell
+                sx={{
+                    width: columnWidths.level ?? 90,
+                    overflow: 'hidden',
+                    whiteSpace: 'pre',
+                    textOverflow: 'ellipsis'
+                }}
+            >
+                <Chip
+                    size="small"
+                    label={record.level}
+                    color={record.level === 'error' || record.level === 'fatal' ? 'error' : record.level === 'warn' ? 'warning' : 'default'}
+                />
+            </TableCell>
+            <TableCell
+                sx={{
+                    width: columnWidths.module ?? 160,
+                    overflow: 'hidden',
+                    whiteSpace: 'pre',
+                    textOverflow: 'ellipsis'
+                }}
+            >
+                {record.module}
+            </TableCell>
+            <TableCell
+                sx={{
+                    width: columnWidths.event ?? 180,
+                    overflow: 'hidden',
+                    whiteSpace: 'pre',
+                    textOverflow: 'ellipsis'
+                }}
+            >
+                <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', minWidth: 0 }}>
+                    <Typography
+                        component="span"
+                        variant="body2"
+                        sx={{ overflow: 'hidden', whiteSpace: 'pre', textOverflow: 'ellipsis', flex: 1 }}
+                    >
+                        {record.type}
+                    </Typography>
+                    <IconButton
+                        size="small"
+                        aria-label={`Copy audit entry ${record.id} as JSON`}
+                        title="Copy entry JSON"
+                        onClick={() => onCopy(record)}
+                    >
+                        <ContentCopy fontSize="inherit" />
+                    </IconButton>
+                </Stack>
+            </TableCell>
+            {dataKeys.map((key) => (
+                <TableCell
+                    key={key}
+                    sx={{
+                        width: columnWidths[`data:${key}`] ?? 180,
+                        overflow: 'hidden',
+                        whiteSpace: 'pre',
+                        textOverflow: 'ellipsis'
+                    }}
+                >
+                    {formatValue(record.data?.[key])}
+                </TableCell>
+            ))}
+            <TableCell aria-hidden="true" />
+        </>
+    )
+})
+
+const AuditLogRow = React.memo(function AuditLogRow({ record, dataKeys, columnWidths, selected, onSelect, onCopy }: AuditLogRowProps) {
+    return (
+        <TableRow hover>
+            <TableCell padding="checkbox">
+                <Checkbox
+                    size="small"
+                    aria-label={`Select audit entry ${record.id}`}
+                    checked={selected}
+                    onChange={(event) => onSelect(record.id, event.target.checked)}
+                />
+            </TableCell>
+            <AuditLogRowCells record={record} dataKeys={dataKeys} columnWidths={columnWidths} onCopy={onCopy} />
+        </TableRow>
+    )
+})
+
+interface AuditRecordListProps {
+    records: AuditEntry[]
+    dataKeys: readonly string[]
+    columnWidths: Record<string, number>
+    tableWidth: number
+    columnHeader: (columnId: string, label: string, defaultWidth: number) => React.ReactNode
+    copyEntries: (entries: AuditEntry[]) => Promise<void>
+}
+
+function AuditRecordList({ records, dataKeys, columnWidths, tableWidth, columnHeader, copyEntries }: AuditRecordListProps) {
+    // Keep selection local so checkbox updates do not rerender the filters or date controls.
+    const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(() => new Set())
+    const visibleIds = React.useMemo(() => records.map(({ id }) => id), [records])
+    const selectedVisibleRecords = records.filter(({ id }) => selectedIds.has(id))
+    const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id))
+    const selectRecord = useCallback((id: number, selected: boolean) => {
+        setSelectedIds((current) => {
+            if (current.has(id) === selected) return current
+            const next = new Set(current)
+            if (selected) next.add(id)
+            else next.delete(id)
+            return next
+        })
+    }, [])
+    const selectVisibleRecords = useCallback(
+        (selected: boolean) => {
+            setSelectedIds((current) => {
+                const next = new Set(current)
+                for (const id of visibleIds) {
+                    if (selected) next.add(id)
+                    else next.delete(id)
+                }
+                return next
+            })
+        },
+        [visibleIds]
+    )
+    const copyEntry = useCallback(
+        (record: AuditEntry) => {
+            void copyEntries([record])
+        },
+        [copyEntries]
+    )
+
+    return (
+        <Stack sx={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1, px: 1, py: 0.5 }}>
+                <Button size="small" disabled={!records.length} onClick={() => void copyEntries(records)}>
+                    Copy visible JSON
+                </Button>
+                <Button size="small" disabled={!selectedVisibleRecords.length} onClick={() => void copyEntries(selectedVisibleRecords)}>
+                    Copy selected ({selectedVisibleRecords.length})
+                </Button>
+            </Stack>
+            <Stack sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+                <Table size="small" stickyHeader sx={{ tableLayout: 'fixed', width: tableWidth, minWidth: '100%' }}>
+                    <colgroup>
+                        <col style={{ width: '48px' }} />
+                        <col style={{ width: `${columnWidths.time ?? 230}px` }} />
+                        <col style={{ width: `${columnWidths.level ?? 90}px` }} />
+                        <col style={{ width: `${columnWidths.module ?? 160}px` }} />
+                        <col style={{ width: `${columnWidths.event ?? 180}px` }} />
+                        {dataKeys.map((key) => (
+                            <col key={key} style={{ width: `${columnWidths[`data:${key}`] ?? 180}px` }} />
+                        ))}
+                        <col style={{ width: `${resizeScrollSpace}px` }} />
+                    </colgroup>
+                    <TableHead>
+                        <TableRow>
+                            <TableCell padding="checkbox">
+                                <Checkbox
+                                    size="small"
+                                    aria-label="Select all visible audit entries"
+                                    checked={allVisibleSelected}
+                                    indeterminate={selectedVisibleRecords.length > 0 && !allVisibleSelected}
+                                    onChange={(event) => selectVisibleRecords(event.target.checked)}
+                                />
+                            </TableCell>
+                            {columnHeader('time', 'Time', 230)}
+                            {columnHeader('level', 'Level', 90)}
+                            {columnHeader('module', 'Module', 160)}
+                            {columnHeader('event', 'Event', 180)}
+                            {dataKeys.map((key) => columnHeader(`data:${key}`, key, 180))}
+                            <TableCell aria-hidden="true" />
+                        </TableRow>
+                    </TableHead>
+                    <TableBody>
+                        {records.map((record) => (
+                            <AuditLogRow
+                                key={record.id}
+                                record={record}
+                                dataKeys={dataKeys}
+                                columnWidths={columnWidths}
+                                selected={selectedIds.has(record.id)}
+                                onSelect={selectRecord}
+                                onCopy={copyEntry}
+                            />
+                        ))}
+                    </TableBody>
+                </Table>
+            </Stack>
+        </Stack>
+    )
+}
+
 export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
     const theme = useTheme()
     const [initialRange] = useState(() => {
@@ -82,6 +304,7 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
     const [offset, setOffset] = useState(0)
     const [error, setError] = useState('')
     const [columnWidths, setColumnWidths] = useState<Record<string, number>>(readColumnWidths)
+    const [copyStatus, setCopyStatus] = useState<{ message: string; severity: 'success' | 'error' }>()
 
     useEffect(() => {
         try {
@@ -124,8 +347,10 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
         void load()
     }, [load])
 
-    const dataKeys = [...new Set((page?.records ?? []).flatMap((record) => Object.keys(record.data ?? {})))]
+    const visibleRecords = page?.records ?? []
+    const dataKeys = React.useMemo(() => [...new Set(visibleRecords.flatMap((record) => Object.keys(record.data ?? {})))], [visibleRecords])
     const tableWidth =
+        48 +
         (columnWidths.time ?? 230) +
         (columnWidths.level ?? 90) +
         (columnWidths.module ?? 160) +
@@ -161,7 +386,7 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
                     width,
                     minWidth: width,
                     maxWidth: width,
-                    position: 'relative',
+                    position: 'sticky',
                     overflow: 'hidden',
                     whiteSpace: 'nowrap',
                     textOverflow: 'ellipsis'
@@ -223,6 +448,18 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
         setOffset(0)
     }
 
+    const copyEntries = useCallback(async (entries: AuditEntry[]) => {
+        try {
+            await navigator.clipboard.writeText(JSON.stringify(entries.length === 1 ? entries[0] : entries, null, 2))
+            setCopyStatus({
+                message: `Copied ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'} as JSON.`,
+                severity: 'success'
+            })
+        } catch {
+            setCopyStatus({ message: 'Unable to copy JSON. Check clipboard permissions.', severity: 'error' })
+        }
+    }, [])
+
     return (
         <Stack spacing={1} sx={{ height: { xs: 'calc(100dvh - 72px)', sm: 'calc(100dvh - 96px)' }, minHeight: 320, overflow: 'hidden' }}>
             <Paper variant="outlined" sx={{ p: 1, flexShrink: 0 }}>
@@ -279,7 +516,7 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
                         value={moduleName}
                         onChange={(event) => setModuleName(event.target.value)}
                     />
-                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
                         {hasUnappliedFilters && <Chip size="small" color="warning" variant="outlined" label="Changes not applied" />}
                         <Button
                             size="small"
@@ -295,100 +532,14 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
             </Paper>
             {error && <Alert severity="error">{error}</Alert>}
             <Paper variant="outlined" sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
-                <Stack sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
-                    <Table size="small" stickyHeader sx={{ tableLayout: 'fixed', width: tableWidth, minWidth: '100%' }}>
-                        <colgroup>
-                            <col style={{ width: `${columnWidths.time ?? 230}px` }} />
-                            <col style={{ width: `${columnWidths.level ?? 90}px` }} />
-                            <col style={{ width: `${columnWidths.module ?? 160}px` }} />
-                            <col style={{ width: `${columnWidths.event ?? 180}px` }} />
-                            {dataKeys.map((key) => (
-                                <col key={key} style={{ width: `${columnWidths[`data:${key}`] ?? 180}px` }} />
-                            ))}
-                            <col style={{ width: `${resizeScrollSpace}px` }} />
-                        </colgroup>
-                        <TableHead>
-                            <TableRow>
-                                {columnHeader('time', 'Time', 230)}
-                                {columnHeader('level', 'Level', 90)}
-                                {columnHeader('module', 'Module', 160)}
-                                {columnHeader('event', 'Event', 180)}
-                                {dataKeys.map((key) => columnHeader(`data:${key}`, key, 180))}
-                                <TableCell aria-hidden="true" />
-                            </TableRow>
-                        </TableHead>
-                        <TableBody>
-                            {page?.records.map((record) => (
-                                <TableRow key={record.id} hover>
-                                    <TableCell
-                                        sx={{
-                                            width: columnWidths.time ?? 230,
-                                            overflow: 'hidden',
-                                            whiteSpace: 'pre',
-                                            textOverflow: 'ellipsis'
-                                        }}
-                                    >
-                                        {new Date(record.time).toISOString()}
-                                    </TableCell>
-                                    <TableCell
-                                        sx={{
-                                            width: columnWidths.level ?? 90,
-                                            overflow: 'hidden',
-                                            whiteSpace: 'pre',
-                                            textOverflow: 'ellipsis'
-                                        }}
-                                    >
-                                        <Chip
-                                            size="small"
-                                            label={record.level}
-                                            color={
-                                                record.level === 'error' || record.level === 'fatal'
-                                                    ? 'error'
-                                                    : record.level === 'warn'
-                                                      ? 'warning'
-                                                      : 'default'
-                                            }
-                                        />
-                                    </TableCell>
-                                    <TableCell
-                                        sx={{
-                                            width: columnWidths.module ?? 160,
-                                            overflow: 'hidden',
-                                            whiteSpace: 'pre',
-                                            textOverflow: 'ellipsis'
-                                        }}
-                                    >
-                                        {record.module}
-                                    </TableCell>
-                                    <TableCell
-                                        sx={{
-                                            width: columnWidths.event ?? 180,
-                                            overflow: 'hidden',
-                                            whiteSpace: 'pre',
-                                            textOverflow: 'ellipsis'
-                                        }}
-                                    >
-                                        {record.type}
-                                    </TableCell>
-                                    {dataKeys.map((key) => (
-                                        <TableCell
-                                            key={key}
-                                            sx={{
-                                                width: columnWidths[`data:${key}`] ?? 180,
-                                                overflow: 'hidden',
-                                                whiteSpace: 'pre',
-                                                textOverflow: 'ellipsis'
-                                            }}
-                                        >
-                                            {formatValue(record.data?.[key])}
-                                        </TableCell>
-                                    ))}
-                                    <TableCell aria-hidden="true" />
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                </Stack>
+                <AuditRecordList
+                    records={visibleRecords}
+                    dataKeys={dataKeys}
+                    columnWidths={columnWidths}
+                    tableWidth={tableWidth}
+                    columnHeader={columnHeader}
+                    copyEntries={copyEntries}
+                />
                 <Stack
                     direction="row"
                     spacing={1}
@@ -405,6 +556,16 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
                     </Button>
                 </Stack>
             </Paper>
+            <Snackbar
+                open={copyStatus !== undefined}
+                autoHideDuration={2500}
+                onClose={() => setCopyStatus(undefined)}
+                anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+            >
+                <Alert onClose={() => setCopyStatus(undefined)} severity={copyStatus?.severity} variant="filled">
+                    {copyStatus?.message}
+                </Alert>
+            </Snackbar>
         </Stack>
     )
 }
