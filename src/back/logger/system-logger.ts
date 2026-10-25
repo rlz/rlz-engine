@@ -13,6 +13,8 @@ interface NormalizedLog {
     error?: Error
 }
 
+type LogSerializers = Record<string, (value: unknown) => unknown>
+
 const LEVELS: Record<LogLevel, number> = { fatal: 60, error: 50, warn: 40, info: 30, debug: 20, trace: 10 }
 
 export interface SystemLoggerConfig {
@@ -29,7 +31,8 @@ export class SystemLogger implements FastifyBaseLogger {
     constructor(
         private readonly name = 'SYSTEM',
         { debug = false }: SystemLoggerConfig = {},
-        bindings: Bindings = {}
+        bindings: Bindings = {},
+        readonly serializers: LogSerializers = {}
     ) {
         this.bindingsValue = bindings
         this.threshold = debug ? (PRODUCTION ? 'debug' : 'trace') : 'info'
@@ -44,8 +47,14 @@ export class SystemLogger implements FastifyBaseLogger {
     trace: FastifyLogFn = this.makeLog('trace')
     silent: FastifyLogFn = (() => undefined) as FastifyLogFn
 
-    child(bindings: Bindings, _options?: ChildLoggerOptions): FastifyBaseLogger {
-        return new SystemLogger(this.name, { debug: this.threshold !== 'info' }, { ...this.bindingsValue, ...bindings })
+    child(bindings: Bindings, options?: ChildLoggerOptions): FastifyBaseLogger {
+        const serializerOptions = (options as (ChildLoggerOptions & { serializers?: LogSerializers }) | undefined)?.serializers
+        return new SystemLogger(
+            this.name,
+            { debug: this.threshold !== 'info' },
+            { ...this.bindingsValue, ...bindings },
+            { ...this.serializers, ...serializerOptions }
+        )
     }
 
     private makeLog(level: LogLevel): FastifyLogFn {
@@ -54,7 +63,7 @@ export class SystemLogger implements FastifyBaseLogger {
 
     private log(level: LogLevel, obj: unknown, msg?: unknown, args: unknown[] = []): void {
         if (LEVELS[level] < LEVELS[this.threshold]) return
-        const { message, data, error } = normalizeLog(obj, msg, args, this.bindingsValue)
+        const { message, data, error } = normalizeLog(obj, msg, args, this.bindingsValue, this.serializers)
         this.audit.write(level, { ...(data ?? {}), type: message, logger: this.name }, error)
 
         if (PRODUCTION) {
@@ -73,7 +82,13 @@ export function getSystemLogger(name: string, config?: SystemLoggerConfig): Syst
     return new SystemLogger(name, config)
 }
 
-function normalizeLog(obj: unknown, msg: unknown, args: unknown[], bindings: Bindings): NormalizedLog {
+function normalizeLog(
+    obj: unknown,
+    msg: unknown,
+    args: unknown[],
+    bindings: Bindings,
+    serializers: LogSerializers
+): NormalizedLog {
     const values = [obj, ...args]
     let message = typeof obj === 'string' ? obj : typeof msg === 'string' ? msg : ''
     if (typeof obj === 'string' && typeof msg === 'string') message = msg
@@ -81,7 +96,12 @@ function normalizeLog(obj: unknown, msg: unknown, args: unknown[], bindings: Bin
     let error: Error | undefined
     for (const value of values) {
         if (value instanceof Error) error = value
-        else if (isRecord(value)) Object.assign(data, value)
+        else if (isRecord(value)) {
+            for (const [key, field] of Object.entries(value)) {
+                const serializer = serializers[key as keyof LogSerializers] as ((value: unknown) => unknown) | undefined
+                data[key] = serializer === undefined ? field : serializer(field as never)
+            }
+        }
     }
     if (typeof obj !== 'string' && typeof msg === 'string') message = msg
     if (!message) message = error?.message ?? 'Log record'

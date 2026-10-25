@@ -11,7 +11,7 @@
         "test:coverage": "npm run test:types && vitest run --coverage",
         "test:types": "tsc -p tsconfig.test.json",
         "build": "tsc --sourceMap",
-        "demo": "vite demo/admin --config demo/admin/vite.config.ts --host 127.0.0.1",
+        "demo": "node --import tsx demo/admin/dev.ts",
         "generate:adm-rpc-client": "node --import tsx dev/generate-adm-rpc-client.ts",
         "lint": "oxlint --type-aware",
         "format": "oxfmt",

@@ -357,7 +357,6 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
         (columnWidths.event ?? 180) +
         dataKeys.reduce((total, key) => total + (columnWidths[`data:${key}`] ?? 180), 0) +
         resizeScrollSpace
-    const hasUnappliedFilters = level !== filters.level || moduleName !== filters.module || from !== filters.from || to !== filters.to
     const intervalMs = new Date(filters.to).getTime() - new Date(filters.from).getTime()
     const canShiftNewer = Number.isFinite(intervalMs) && intervalMs > 0 && new Date(filters.to).getTime() < Date.now()
 
@@ -470,6 +469,8 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
                         onApply={(range) => {
                             setFrom(range.from)
                             setTo(range.to)
+                            setOffset(0)
+                            setFilters((current) => ({ ...current, from: range.from, to: range.to }))
                         }}
                     />
                     <ButtonGroup
@@ -491,7 +492,11 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
                                 <Button
                                     key={value}
                                     variant={selected ? 'contained' : 'outlined'}
-                                    onClick={() => setLevel(value)}
+                                    onClick={() => {
+                                        setLevel(value)
+                                        setOffset(0)
+                                        setFilters((current) => ({ ...current, level: value }))
+                                    }}
                                     onMouseEnter={() => setHoveredLevel(value)}
                                     sx={{
                                         ...(previewAdded
@@ -514,20 +519,13 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
                         label="Modules"
                         placeholder="foo,bar or -foo,bar"
                         value={moduleName}
-                        onChange={(event) => setModuleName(event.target.value)}
+                        onChange={(event) => {
+                            const module = event.target.value
+                            setModuleName(module)
+                            setOffset(0)
+                            setFilters((current) => ({ ...current, module }))
+                        }}
                     />
-                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
-                        {hasUnappliedFilters && <Chip size="small" color="warning" variant="outlined" label="Changes not applied" />}
-                        <Button
-                            size="small"
-                            onClick={() => {
-                                setOffset(0)
-                                setFilters({ level, module: moduleName, from, to })
-                            }}
-                        >
-                            Apply
-                        </Button>
-                    </Stack>
                 </Stack>
             </Paper>
             {error && <Alert severity="error">{error}</Alert>}

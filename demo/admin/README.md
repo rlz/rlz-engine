@@ -1,6 +1,6 @@
 # Administration demo
 
-This disposable Vite app previews the `rlz-engine` administration UI with in-memory audit records. It mocks the two administrative RPC routes in the browser, so it does not need a server, database, or admin-secret file. The demo credential is `demo-admin-secret`.
+This disposable Vite app previews the `rlz-engine` administration UI against the real audit-log RPC and SQLite storage. Every start recreates `.demo-data/logs.sqlite`, seeds it with sample audit records using fresh timestamps, and writes a local admin-secret hash. The demo signs in automatically with the development credential `demo-admin-secret`.
 
 Run the demo from the repository root:
 
@@ -8,4 +8,4 @@ Run the demo from the repository root:
 npm run demo
 ```
 
-Vite loads the administration components directly from `src/` and refreshes the page when they change. The demo uses the root project's installed dependencies and mocked audit RPC, so it needs no separate install or backend. Remove `demo/admin` to delete the demo; it is not included in the published package.
+Vite loads the administration components directly from `src/` and refreshes the page when they change. The Vite server proxies administrative RPC requests to a local Fastify server started by the same command. Generated state stays under the ignored `.demo-data/` directory and is wiped at each start, so it can also be removed manually at any time. Remove `demo/admin` to delete the demo; it is not included in the published package.
