@@ -24,6 +24,7 @@ import {
     Typography
 } from '@mui/material'
 import { ContentCopy } from '@mui/icons-material'
+import { BarChart } from '@mui/x-charts/BarChart'
 import React, { useCallback, useEffect, useState, useTransition } from 'react'
 import { alpha, useTheme } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
@@ -55,6 +56,47 @@ const logLevels: readonly AuditEntry['level'][] = ['fatal', 'error', 'warn', 'in
 const defaultColumnWidths = { time: 230, level: 90, module: 160, event: 180 }
 const resizeScrollSpace = 320
 const columnWidthsStorageKey = 'rlz-engine:adm:audit-log:column-widths:v1'
+
+function AuditTimeline({ records, bucketCount, from, to }: { records: AuditEntry[]; bucketCount: number; from: string; to: string }) {
+    const theme = useTheme()
+    const height = 64
+    const start = Date.parse(from)
+    const end = Date.parse(to)
+    const duration = end - start
+    const counts = Array.from({ length: bucketCount }, () => 0)
+    if (duration > 0) {
+        for (const { time } of records) {
+            const timestamp = Date.parse(time)
+            if (!Number.isFinite(timestamp) || timestamp < start || timestamp > end) continue
+            const index = Math.min(bucketCount - 1, Math.floor(((timestamp - start) / duration) * bucketCount))
+            counts[index] += 1
+        }
+    }
+    const maxCount = Math.max(0, ...counts)
+
+    return (
+        <Box sx={{ px: 1, pt: 0.5, borderBottom: 1, borderColor: 'divider' }}>
+            <BarChart
+                aria-label={`Audit records over time, maximum ${maxCount} records per interval`}
+                height={height}
+                margin={{ top: 8, right: 8, bottom: 0, left: 8 }}
+                series={[{ data: counts, color: theme.palette.primary.main, id: 'audit-records' }]}
+                xAxis={[
+                    {
+                        data: counts.map((_, index) => index),
+                        scaleType: 'band',
+                        height: 8,
+                        disableTicks: true,
+                        tickLabelInterval: () => false
+                    }
+                ]}
+                yAxis={[{ min: 0, max: maxCount || 1, position: 'none' }]}
+                slotProps={{ axisLine: { stroke: theme.palette.divider }, tooltip: { trigger: 'none' } }}
+                sx={{ width: '100%' }}
+            />
+        </Box>
+    )
+}
 
 function readColumnWidths(): Record<string, number> {
     if (typeof window === 'undefined') return defaultColumnWidths
@@ -330,6 +372,9 @@ function AuditRecordList({ records, dataKeys, columnWidths, tableWidth, columnHe
 export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
     const theme = useTheme()
     const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
+    const isWide = useMediaQuery(theme.breakpoints.up('lg'))
+    const isMedium = useMediaQuery(theme.breakpoints.between('md', 'lg'))
+    const bucketCount = isWide ? 100 : isMedium ? 50 : 30
     const [initialRange] = useState(() => {
         const to = new Date()
         return { from: toDateTimeLocal(new Date(to.getTime() - 60 * 60 * 1000)), to: toDateTimeLocal(to) }
@@ -349,7 +394,6 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
         from: initialRange.from,
         to: initialRange.to
     })
-    const [offset, setOffset] = useState(0)
     const [error, setError] = useState('')
     const [columnWidths, setColumnWidths] = useState<Record<string, number>>(readColumnWidths)
     const [copyStatus, setCopyStatus] = useState<{ message: string; severity: 'success' | 'error' }>()
@@ -366,32 +410,27 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
         try {
             setError('')
             setPage(undefined)
-            setPage(
-                await admRpcCall<
-                    {
-                        module?: string
-                        types?: string[]
-                        from?: string
-                        to?: string
-                        minLevel?: AuditEntry['level']
-                        limit: number
-                        offset: number
-                    },
-                    AuditPage
-                >(auth, 'audit', 'logs', 1, {
-                    ...(filters.modules.length ? { module: filters.modules.join(',') } : {}),
-                    ...(filters.types.length ? { types: filters.types } : {}),
-                    ...(filters.from ? { from: new Date(filters.from).toISOString() } : {}),
-                    ...(filters.to ? { to: new Date(filters.to).toISOString() } : {}),
-                    ...(filters.level ? { minLevel: filters.level as AuditEntry['level'] } : {}),
-                    limit: 100,
-                    offset
-                })
-            )
+            const query = {
+                ...(filters.modules.length ? { module: filters.modules.join(',') } : {}),
+                ...(filters.types.length ? { types: filters.types } : {}),
+                ...(filters.from ? { from: new Date(filters.from).toISOString() } : {}),
+                ...(filters.to ? { to: new Date(filters.to).toISOString() } : {}),
+                ...(filters.level ? { minLevel: filters.level as AuditEntry['level'] } : {}),
+                limit: 1000,
+                offset: 0
+            }
+            const firstPage = await admRpcCall<typeof query, AuditPage>(auth, 'audit', 'logs', 1, query)
+            const records = [...firstPage.records]
+            for (let nextOffset = records.length; nextOffset < firstPage.total; nextOffset += query.limit) {
+                const nextPage = await admRpcCall<typeof query, AuditPage>(auth, 'audit', 'logs', 1, { ...query, offset: nextOffset })
+                if (!nextPage.records.length) break
+                records.push(...nextPage.records)
+            }
+            setPage({ records, total: firstPage.total })
         } catch (cause) {
             setError(cause instanceof Error ? cause.message : 'Unable to load audit records.')
         }
-    }, [auth, filters, offset])
+    }, [auth, filters])
 
     useEffect(() => {
         void load()
@@ -502,7 +541,6 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
         setFrom(nextFrom)
         setTo(nextTo)
         setFilters((current) => ({ ...current, from: nextFrom, to: nextTo }))
-        setOffset(0)
     }
 
     const copyEntries = useCallback(async (entries: AuditEntry[]) => {
@@ -518,7 +556,6 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
     }, [])
 
     const setFilterValues = (key: 'modules' | 'types', value: string, checked: boolean) => {
-        setOffset(0)
         setFilters((current) => ({
             ...current,
             [key]: checked ? [...current[key], value] : current[key].filter((item) => item !== value)
@@ -558,7 +595,6 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
                     <Button
                         size="small"
                         onClick={() => {
-                            setOffset(0)
                             setFilters((current) => ({ ...current, [key]: [] }))
                         }}
                     >
@@ -567,7 +603,6 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
                     <Button
                         size="small"
                         onClick={() => {
-                            setOffset(0)
                             setFilters((current) => ({ ...current, [key]: values }))
                         }}
                     >
@@ -589,7 +624,6 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
                         onApply={(range) => {
                             setFrom(range.from)
                             setTo(range.to)
-                            setOffset(0)
                             setFilters((current) => ({ ...current, from: range.from, to: range.to }))
                         }}
                     />
@@ -614,7 +648,6 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
                                     variant={selected ? 'contained' : 'outlined'}
                                     onClick={() => {
                                         setLevel(value)
-                                        setOffset(0)
                                         setFilters((current) => ({ ...current, level: value }))
                                     }}
                                     onMouseEnter={() => setHoveredLevel(value)}
@@ -677,6 +710,7 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
             </Dialog>
             {error && <Alert severity="error">{error}</Alert>}
             <Paper variant="outlined" sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+                <AuditTimeline records={visibleRecords} bucketCount={bucketCount} from={filters.from} to={filters.to} />
                 <AuditRecordList
                     records={visibleRecords}
                     dataKeys={dataKeys}
