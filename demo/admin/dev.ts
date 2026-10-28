@@ -66,17 +66,35 @@ function seedAuditDatabase(databasePath: string): void {
         const types = ['request-completed', 'user-signed-in', 'config-updated', 'job-failed']
         const modules = ['HTTP', 'AUTH', 'SETTINGS', 'WORKER']
         const now = Date.now()
-        for (let index = 0; index < 42; index += 1) {
-            const ageMinutes = index * 3 + (index % 5) * 2
+        for (let index = 0; index < 600; index += 1) {
             const type = types[index % types.length]
             const record: AuditRecord = {
-                time: new Date(now - ageMinutes * 60_000).toISOString(),
+                time: new Date(now - index * 5_000).toISOString(),
                 level: type === 'job-failed' ? 'error' : levels[index % levels.length],
                 module: modules[index % modules.length],
                 type,
                 data: {
                     requestId: `req-${String(index + 1).padStart(4, '0')}`,
-                    ...(type === 'request-completed' ? { method: index % 2 ? 'GET' : 'POST', path: `/api/items/${index + 1}` } : {}),
+                    method: index % 2 ? 'GET' : 'POST',
+                    path: `/api/v2/organizations/${(index % 27) + 1}/projects/${(index % 83) + 1}/audit-events?include=metadata,history&cursor=${String(index).padStart(8, '0')}`,
+                    durationMs: 18 + ((index * 37) % 9200),
+                    remoteAddress: `192.0.2.${(index % 250) + 1}`,
+                    userAgent:
+                        `DemoBrowser/134.0 (Macintosh; Intel Mac OS X 14_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.${1200 + index}.0 Safari/537.36` +
+                        ` demo-request-${index + 1}-with-a-deliberately-long-user-agent-value-to-test-horizontal-overflow`,
+                    query: `filter[status]=processed&filter[owner]=operator-${(index % 19) + 1}&include=actor,metadata,previousState,nextState&trace=${String(index).repeat(12)}`,
+                    payloadPreview: `Record ${index + 1}: ${'This deliberately long payload preview is included to make the audit table wider and verify horizontal scrolling across a large structured event. '.repeat(8)}`,
+                    request: {
+                        headers: {
+                            authorization: `Bearer demo-token-${String(index).padStart(6, '0')}-${'x'.repeat(96)}`,
+                            'x-correlation-id': `corr-${String(index + 1).padStart(8, '0')}-${'c'.repeat(64)}`
+                        },
+                        metadata: {
+                            region: 'eu-central-1',
+                            attempt: (index % 5) + 1,
+                            tags: ['scroll-test', 'demo', `batch-${Math.floor(index / 50)}`]
+                        }
+                    },
                     ...(type === 'user-signed-in' ? { userId: `user-${(index % 8) + 1}`, provider: 'password' } : {}),
                     ...(type === 'config-updated' ? { section: 'notifications', changed: ['emailEnabled', 'digestHour'] } : {}),
                     ...(type === 'job-failed' ? { jobId: `job-${index + 1}`, retry: index % 3 } : {})

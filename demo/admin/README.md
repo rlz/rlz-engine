@@ -1,6 +1,6 @@
 # Administration demo
 
-This disposable Vite app previews the `rlz-engine` administration UI against the real audit-log RPC and SQLite storage. Every start recreates `.demo-data/logs.sqlite`, seeds it with sample audit records using fresh timestamps, and writes a local admin-secret hash. The demo signs in automatically with the development credential `demo-admin-secret`.
+This disposable Vite app previews the `rlz-engine` administration UI against the real audit-log RPC and SQLite storage. Every start recreates `.demo-data/logs.sqlite`, seeds it with 600 sample audit records over the last 50 minutes, including long structured fields for checking vertical and horizontal table scrolling, and writes a local admin-secret hash. The demo signs in automatically with the development credential `demo-admin-secret`.
 
 Run the demo from the repository root:
 

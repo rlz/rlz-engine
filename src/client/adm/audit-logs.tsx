@@ -8,7 +8,6 @@ import {
     Dialog,
     DialogActions,
     DialogContent,
-    DialogTitle,
     FormControlLabel,
     IconButton,
     Paper,
@@ -31,6 +30,8 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 
 import { admRpcCall, type AdmAuthParam } from '../rpc.js'
 import { DateTimeRangePicker } from './date-time-range-picker.js'
+import { JsonValueDialog } from './json-value-dialog.js'
+import { DialogTitleWithClose } from './dialog-title-with-close.js'
 
 interface AuditEntry {
     id: number
@@ -132,15 +133,17 @@ interface AuditLogRowProps {
     selectionMode: boolean
     onSelect: (id: number, selected: boolean) => void
     onCopy: (record: AuditEntry) => void
+    onShowJson: (key: string, value: unknown) => void
 }
 
 interface AuditLogRowCellsProps {
     record: AuditEntry
     dataKeys: readonly string[]
     columnWidths: Record<string, number>
+    onShowJson: (key: string, value: unknown) => void
 }
 
-const AuditLogRowCells = React.memo(function AuditLogRowCells({ record, dataKeys, columnWidths }: AuditLogRowCellsProps) {
+const AuditLogRowCells = React.memo(function AuditLogRowCells({ record, dataKeys, columnWidths, onShowJson }: AuditLogRowCellsProps) {
     return (
         <>
             <TableCell
@@ -197,7 +200,27 @@ const AuditLogRowCells = React.memo(function AuditLogRowCells({ record, dataKeys
                         textOverflow: 'ellipsis'
                     }}
                 >
-                    {formatValue(record.data?.[key])}
+                    {isJsonValue(record.data?.[key]) ? (
+                        <Button
+                            size="small"
+                            onClick={() => onShowJson(key, record.data?.[key])}
+                            sx={{
+                                display: 'block',
+                                minWidth: 0,
+                                maxWidth: '100%',
+                                px: 0,
+                                overflow: 'hidden',
+                                whiteSpace: 'pre',
+                                textOverflow: 'ellipsis',
+                                textTransform: 'none',
+                                justifyContent: 'flex-start'
+                            }}
+                        >
+                            {formatValue(record.data?.[key])}
+                        </Button>
+                    ) : (
+                        formatValue(record.data?.[key])
+                    )}
                 </TableCell>
             ))}
             <TableCell aria-hidden="true" />
@@ -212,7 +235,8 @@ const AuditLogRow = React.memo(function AuditLogRow({
     selected,
     selectionMode,
     onSelect,
-    onCopy
+    onCopy,
+    onShowJson
 }: AuditLogRowProps) {
     return (
         <TableRow hover>
@@ -235,7 +259,7 @@ const AuditLogRow = React.memo(function AuditLogRow({
                     </IconButton>
                 )}
             </TableCell>
-            <AuditLogRowCells record={record} dataKeys={dataKeys} columnWidths={columnWidths} />
+            <AuditLogRowCells record={record} dataKeys={dataKeys} columnWidths={columnWidths} onShowJson={onShowJson} />
         </TableRow>
     )
 })
@@ -253,7 +277,9 @@ function AuditRecordList({ records, dataKeys, columnWidths, tableWidth, columnHe
     // Keep selection local so checkbox updates do not rerender the filters or date controls.
     const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(() => new Set())
     const [selectionMode, setSelectionMode] = useState(false)
+    const [jsonValue, setJsonValue] = useState<{ key: string; value: unknown }>()
     const [, startTransition] = useTransition()
+    const showJsonValue = useCallback((key: string, value: unknown) => setJsonValue({ key, value }), [])
     const visibleIds = React.useMemo(() => records.map(({ id }) => id), [records])
     const selectedVisibleRecords = React.useMemo(() => records.filter(({ id }) => selectedIds.has(id)), [records, selectedIds])
     const allVisibleSelected = selectedVisibleRecords.length > 0 && selectedVisibleRecords.length === visibleIds.length
@@ -360,11 +386,18 @@ function AuditRecordList({ records, dataKeys, columnWidths, tableWidth, columnHe
                                 selectionMode={selectionMode}
                                 onSelect={selectRecord}
                                 onCopy={copyEntry}
+                                onShowJson={showJsonValue}
                             />
                         ))}
                     </TableBody>
                 </Table>
             </Stack>
+            <JsonValueDialog
+                open={jsonValue !== undefined}
+                title={jsonValue?.key ?? 'JSON value'}
+                value={jsonValue?.value}
+                onClose={() => setJsonValue(undefined)}
+            />
         </Stack>
     )
 }
@@ -680,8 +713,8 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
                 maxWidth="md"
                 slotProps={{ paper: { sx: { height: isMobile ? '100%' : 'min(80vh, 720px)' } } }}
             >
-                <DialogTitle>Filter audit records</DialogTitle>
-                <DialogContent sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
+                <DialogTitleWithClose onClose={() => setFilterDialogOpen(false)}>Filter audit records</DialogTitleWithClose>
+                <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
                     {isMobile ? (
                         <>
                             <Tabs
@@ -747,6 +780,10 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
             </Snackbar>
         </Stack>
     )
+}
+
+function isJsonValue(value: unknown): value is Record<string, unknown> | unknown[] {
+    return value !== null && typeof value === 'object'
 }
 
 function formatValue(value: unknown): string {

@@ -1,17 +1,7 @@
-import {
-    Box,
-    Button,
-    Dialog,
-    DialogActions,
-    DialogContent,
-    DialogTitle,
-    InputAdornment,
-    Link,
-    Stack,
-    TextField,
-    Typography
-} from '@mui/material'
+import { Box, Button, Dialog, DialogActions, DialogContent, InputAdornment, Link, Stack, TextField, Typography } from '@mui/material'
 import React, { useMemo, useState } from 'react'
+
+import { DialogTitleWithClose } from './dialog-title-with-close.js'
 
 export interface DateTimeRangePickerProps {
     from: string
@@ -202,8 +192,8 @@ export function DateTimeRangePicker({ from, to, onApply }: DateTimeRangePickerPr
                 </Button>
             </Stack>
             <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="md">
-                <DialogTitle>Edit time range</DialogTitle>
-                <DialogContent>
+                <DialogTitleWithClose onClose={() => setOpen(false)}>Edit time range</DialogTitleWithClose>
+                <DialogContent dividers>
                     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 1, pt: 1 }}>
                         <Stack spacing={1}>
                             <Typography variant="body2" color="text.secondary">
