@@ -5,6 +5,11 @@ import {
     ButtonGroup,
     Checkbox,
     Chip,
+    Dialog,
+    DialogActions,
+    DialogContent,
+    DialogTitle,
+    FormControlLabel,
     IconButton,
     Paper,
     Snackbar,
@@ -14,12 +19,14 @@ import {
     TableCell,
     TableHead,
     TableRow,
-    TextField,
+    Tab,
+    Tabs,
     Typography
 } from '@mui/material'
 import { ContentCopy } from '@mui/icons-material'
 import React, { useCallback, useEffect, useState, useTransition } from 'react'
 import { alpha, useTheme } from '@mui/material/styles'
+import useMediaQuery from '@mui/material/useMediaQuery'
 
 import { admRpcCall, type AdmAuthParam } from '../rpc.js'
 import { DateTimeRangePicker } from './date-time-range-picker.js'
@@ -37,6 +44,11 @@ interface AuditEntry {
 interface AuditPage {
     records: AuditEntry[]
     total: number
+}
+
+interface AuditFilters {
+    modules: string[]
+    types: string[]
 }
 
 const logLevels: readonly AuditEntry['level'][] = ['fatal', 'error', 'warn', 'info', 'debug', 'trace']
@@ -151,7 +163,15 @@ const AuditLogRowCells = React.memo(function AuditLogRowCells({ record, dataKeys
     )
 })
 
-const AuditLogRow = React.memo(function AuditLogRow({ record, dataKeys, columnWidths, selected, selectionMode, onSelect, onCopy }: AuditLogRowProps) {
+const AuditLogRow = React.memo(function AuditLogRow({
+    record,
+    dataKeys,
+    columnWidths,
+    selected,
+    selectionMode,
+    onSelect,
+    onCopy
+}: AuditLogRowProps) {
     return (
         <TableRow hover>
             <TableCell padding="checkbox">
@@ -231,7 +251,11 @@ function AuditRecordList({ records, dataKeys, columnWidths, tableWidth, columnHe
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1, px: 1, py: 0.5 }}>
                 {selectionMode ? (
                     <>
-                        <Button size="small" disabled={!selectedVisibleRecords.length} onClick={() => void copyEntries(selectedVisibleRecords)}>
+                        <Button
+                            size="small"
+                            disabled={!selectedVisibleRecords.length}
+                            onClick={() => void copyEntries(selectedVisibleRecords)}
+                        >
                             Copy selected ({selectedVisibleRecords.length})
                         </Button>
                         <Button size="small" onClick={() => startTransition(() => setSelectionMode(false))}>
@@ -305,17 +329,26 @@ function AuditRecordList({ records, dataKeys, columnWidths, tableWidth, columnHe
 
 export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
     const theme = useTheme()
+    const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
     const [initialRange] = useState(() => {
         const to = new Date()
         return { from: toDateTimeLocal(new Date(to.getTime() - 60 * 60 * 1000)), to: toDateTimeLocal(to) }
     })
     const [page, setPage] = useState<AuditPage>()
+    const [availableFilters, setAvailableFilters] = useState<AuditFilters>({ modules: [], types: [] })
+    const [filterDialogOpen, setFilterDialogOpen] = useState(false)
+    const [filterTab, setFilterTab] = useState(0)
     const [level, setLevel] = useState<AuditEntry['level']>('trace')
     const [hoveredLevel, setHoveredLevel] = useState<string>()
-    const [moduleName, setModuleName] = useState('')
     const [from, setFrom] = useState(initialRange.from)
     const [to, setTo] = useState(initialRange.to)
-    const [filters, setFilters] = useState({ level: 'trace', module: '', from: initialRange.from, to: initialRange.to })
+    const [filters, setFilters] = useState({
+        level: 'trace',
+        modules: [] as string[],
+        types: [] as string[],
+        from: initialRange.from,
+        to: initialRange.to
+    })
     const [offset, setOffset] = useState(0)
     const [error, setError] = useState('')
     const [columnWidths, setColumnWidths] = useState<Record<string, number>>(readColumnWidths)
@@ -337,6 +370,7 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
                 await admRpcCall<
                     {
                         module?: string
+                        types?: string[]
                         from?: string
                         to?: string
                         minLevel?: AuditEntry['level']
@@ -345,7 +379,8 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
                     },
                     AuditPage
                 >(auth, 'audit', 'logs', 1, {
-                    ...(filters.module.trim() ? { module: filters.module.trim() } : {}),
+                    ...(filters.modules.length ? { module: filters.modules.join(',') } : {}),
+                    ...(filters.types.length ? { types: filters.types } : {}),
                     ...(filters.from ? { from: new Date(filters.from).toISOString() } : {}),
                     ...(filters.to ? { to: new Date(filters.to).toISOString() } : {}),
                     ...(filters.level ? { minLevel: filters.level as AuditEntry['level'] } : {}),
@@ -361,6 +396,14 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
     useEffect(() => {
         void load()
     }, [load])
+
+    useEffect(() => {
+        void admRpcCall<Record<string, never>, AuditFilters>(auth, 'audit', 'filters', 1, {})
+            .then(setAvailableFilters)
+            .catch((cause) => {
+                setError(cause instanceof Error ? cause.message : 'Unable to load audit filters.')
+            })
+    }, [auth])
 
     const visibleRecords = page?.records ?? []
     const dataKeys = React.useMemo(() => [...new Set(visibleRecords.flatMap((record) => Object.keys(record.data ?? {})))], [visibleRecords])
@@ -474,6 +517,68 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
         }
     }, [])
 
+    const setFilterValues = (key: 'modules' | 'types', value: string, checked: boolean) => {
+        setOffset(0)
+        setFilters((current) => ({
+            ...current,
+            [key]: checked ? [...current[key], value] : current[key].filter((item) => item !== value)
+        }))
+    }
+
+    const filterList = (key: 'modules' | 'types', values: string[], label: string) => (
+        <Stack spacing={0.25} sx={{ overflowY: 'auto', minHeight: 0, flex: 1, py: 0.5 }}>
+            {values.length ? (
+                values.map((value) => (
+                    <FormControlLabel
+                        key={value}
+                        control={
+                            <Checkbox
+                                size="small"
+                                checked={filters[key].includes(value)}
+                                onChange={(event) => setFilterValues(key, value, event.target.checked)}
+                            />
+                        }
+                        label={value}
+                        sx={{ mx: 0, minHeight: 40, '& .MuiFormControlLabel-label': { overflowWrap: 'anywhere' } }}
+                    />
+                ))
+            ) : (
+                <Typography variant="body2" color="text.secondary" sx={{ p: 1 }}>
+                    No {label.toLowerCase()} available
+                </Typography>
+            )}
+        </Stack>
+    )
+
+    const filterSection = (key: 'modules' | 'types', values: string[], label: string) => (
+        <Stack sx={{ flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
+                <Typography variant="subtitle2">{label}</Typography>
+                <Stack direction="row" spacing={0.5}>
+                    <Button
+                        size="small"
+                        onClick={() => {
+                            setOffset(0)
+                            setFilters((current) => ({ ...current, [key]: [] }))
+                        }}
+                    >
+                        Clear
+                    </Button>
+                    <Button
+                        size="small"
+                        onClick={() => {
+                            setOffset(0)
+                            setFilters((current) => ({ ...current, [key]: values }))
+                        }}
+                    >
+                        Select all
+                    </Button>
+                </Stack>
+            </Stack>
+            {filterList(key, values, label)}
+        </Stack>
+    )
+
     return (
         <Stack spacing={1} sx={{ height: { xs: 'calc(100dvh - 72px)', sm: 'calc(100dvh - 96px)' }, minHeight: 320, overflow: 'hidden' }}>
             <Paper variant="outlined" sx={{ p: 1, flexShrink: 0 }}>
@@ -529,20 +634,47 @@ export function AuditLogs({ auth }: { auth: AdmAuthParam }) {
                             )
                         })}
                     </ButtonGroup>
-                    <TextField
-                        size="small"
-                        label="Modules"
-                        placeholder="foo,bar or -foo,bar"
-                        value={moduleName}
-                        onChange={(event) => {
-                            const module = event.target.value
-                            setModuleName(module)
-                            setOffset(0)
-                            setFilters((current) => ({ ...current, module }))
-                        }}
-                    />
+                    <Button size="small" variant="outlined" onClick={() => setFilterDialogOpen(true)} sx={{ alignSelf: 'flex-start' }}>
+                        Modules and types ({filters.modules.length + filters.types.length} selected)
+                    </Button>
                 </Stack>
             </Paper>
+            <Dialog
+                open={filterDialogOpen}
+                onClose={() => setFilterDialogOpen(false)}
+                fullScreen={isMobile}
+                fullWidth
+                maxWidth="md"
+                slotProps={{ paper: { sx: { height: isMobile ? '100%' : 'min(80vh, 720px)' } } }}
+            >
+                <DialogTitle>Filter audit records</DialogTitle>
+                <DialogContent sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
+                    {isMobile ? (
+                        <>
+                            <Tabs
+                                value={filterTab}
+                                onChange={(_event, value: number) => setFilterTab(value)}
+                                variant="fullWidth"
+                                sx={{ flexShrink: 0 }}
+                            >
+                                <Tab label="Modules" />
+                                <Tab label="Entry types" />
+                            </Tabs>
+                            {filterTab === 0
+                                ? filterSection('modules', availableFilters.modules, 'Modules')
+                                : filterSection('types', availableFilters.types, 'Entry types')}
+                        </>
+                    ) : (
+                        <Stack direction="row" spacing={2} sx={{ flex: 1, minHeight: 0 }}>
+                            {filterSection('modules', availableFilters.modules, 'Modules')}
+                            {filterSection('types', availableFilters.types, 'Entry types')}
+                        </Stack>
+                    )}
+                </DialogContent>
+                <DialogActions sx={{ flexShrink: 0 }}>
+                    <Button onClick={() => setFilterDialogOpen(false)}>Done</Button>
+                </DialogActions>
+            </Dialog>
             {error && <Alert severity="error">{error}</Alert>}
             <Paper variant="outlined" sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
                 <AuditRecordList

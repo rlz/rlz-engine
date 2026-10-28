@@ -73,6 +73,10 @@ describe('audit logger', () => {
             total: 1,
             records: [{ type: 'payment.failed', module: 'APP', level: 'error' }]
         })
+        const payments = getAuditLogReader().read({ types: ['payment.failed'], limit: 10, offset: 0 })
+        expect(payments.total).toBe(3)
+        expect(payments.records.map(({ type }) => type)).toEqual(['payment.failed', 'payment.failed', 'payment.failed'])
+        expect(getAuditLogReader().readFilters()).toEqual({ modules: ['APP', 'OTHER'], types: ['payment.failed', 'user.registered'] })
         expect(
             getAuditLogReader()
                 .read({ minLevel: 'warn', limit: 10, offset: 0 })
@@ -98,10 +102,17 @@ describe('audit logger', () => {
         const all = getAuditLogReader().read({ limit: 10, offset: 0 })
         expect(getAuditLogReader().read({ module: 'APP,OTHER', limit: 10, offset: 0 }).total).toBe(2)
         expect(getAuditLogReader().read({ module: '-APP,OTHER', limit: 10, offset: 0 }).total).toBe(1)
-        expect(getAuditLogReader().read({ from: all.records[0]!.time, to: all.records[0]!.time, limit: 10, offset: 0 }).total).toBe(3)
+        expect(
+            getAuditLogReader().read({
+                from: all.records.at(-1)!.time,
+                to: all.records[0]!.time,
+                limit: 10,
+                offset: 0
+            }).total
+        ).toBe(3)
     })
 
-    it('stores untyped SystemLogger messages as event types with logger bindings', async () => {
+    it('stores SystemLogger messages under one event type with logger bindings', async () => {
         workingDirectory = await mkdtemp(join(tmpdir(), 'rlz-engine-audit-'))
         closeLogger = initAuditLogger({
             mode: 'sqlite',
@@ -118,8 +129,8 @@ describe('audit logger', () => {
             total: 1,
             records: [
                 {
-                    type: 'request completed',
-                    data: { requestId: 'request-1', logger: 'http' }
+                    type: 'system-event',
+                    data: { requestId: 'request-1', message: 'request completed', logger: 'http' }
                 }
             ]
         })

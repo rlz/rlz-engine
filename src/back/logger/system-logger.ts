@@ -64,7 +64,7 @@ export class SystemLogger implements FastifyBaseLogger {
     private log(level: LogLevel, obj: unknown, msg?: unknown, args: unknown[] = []): void {
         if (LEVELS[level] < LEVELS[this.threshold]) return
         const { message, data, error } = normalizeLog(obj, msg, args, this.bindingsValue, this.serializers)
-        this.audit.write(level, { ...(data ?? {}), type: message, logger: this.name }, error)
+        this.audit.write(level, { ...(data ?? {}), type: 'system-event', message, logger: this.name }, error)
 
         if (PRODUCTION) {
             const fields = data === undefined ? '' : ` ${formatFields(data)}`
@@ -82,13 +82,7 @@ export function getSystemLogger(name: string, config?: SystemLoggerConfig): Syst
     return new SystemLogger(name, config)
 }
 
-function normalizeLog(
-    obj: unknown,
-    msg: unknown,
-    args: unknown[],
-    bindings: Bindings,
-    serializers: LogSerializers
-): NormalizedLog {
+function normalizeLog(obj: unknown, msg: unknown, args: unknown[], bindings: Bindings, serializers: LogSerializers): NormalizedLog {
     const values = [obj, ...args]
     let message = typeof obj === 'string' ? obj : typeof msg === 'string' ? msg : ''
     if (typeof obj === 'string' && typeof msg === 'string') message = msg

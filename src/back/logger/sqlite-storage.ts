@@ -1,7 +1,7 @@
 import { chmodSync, closeSync, openSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 
-import type { AuditLogEntry, AuditLogPage, AuditLogQuery, AuditRecord } from './audit-logger.js'
+import type { AuditLogEntry, AuditLogFilters, AuditLogPage, AuditLogQuery, AuditRecord } from './audit-logger.js'
 
 export interface SqliteAuditStorageOptions {
     path: string
@@ -88,6 +88,12 @@ export class SqliteAuditStorage {
         return readAuditLogDatabase(this.db, query)
     }
 
+    readFilters(): AuditLogFilters {
+        const modules = this.db.prepare('SELECT DISTINCT module FROM audit_logs ORDER BY module').all() as { module: string }[]
+        const types = this.db.prepare('SELECT DISTINCT type FROM audit_logs ORDER BY type').all() as { type: string }[]
+        return { modules: modules.map(({ module }) => module), types: types.map(({ type }) => type) }
+    }
+
     close(): void {
         clearInterval(this.timer)
         this.db.close()
@@ -152,6 +158,10 @@ function readAuditLogDatabase(db: DatabaseSync, query: AuditLogQuery): AuditLogP
             conditions.push(`module ${exclude ? 'NOT IN' : 'IN'} (${modules.map(() => '?').join(', ')})`)
             values.push(...modules)
         }
+    }
+    if (query.types !== undefined && query.types.length > 0) {
+        conditions.push(`type IN (${query.types.map(() => '?').join(', ')})`)
+        values.push(...query.types)
     }
     if (query.level !== undefined) {
         conditions.push('level = ?')

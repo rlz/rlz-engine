@@ -32,6 +32,7 @@ export interface AuditLogQuery {
     from?: string
     to?: string
     module?: string
+    types?: string[]
     level?: LogLevel
     minLevel?: LogLevel
     limit: number
@@ -41,6 +42,11 @@ export interface AuditLogQuery {
 export interface AuditLogPage {
     records: AuditLogEntry[]
     total: number
+}
+
+export interface AuditLogFilters {
+    modules: string[]
+    types: string[]
 }
 
 type AuditSink = (record: AuditRecord) => void
@@ -68,6 +74,7 @@ export type AuditLoggerConfig = ConsoleAuditLoggerConfig | SqliteAuditLoggerConf
 let activeSink: AuditSink | undefined
 let closeActiveSink: (() => void) | undefined
 let activeReader: ((query: AuditLogQuery) => AuditLogPage) | undefined
+let activeFilterReader: (() => AuditLogFilters) | undefined
 
 /** Selects the shared audit output. Audit loggers remain no-op until this is called. */
 export function initAuditLogger(config: AuditLoggerConfig): () => void {
@@ -75,6 +82,7 @@ export function initAuditLogger(config: AuditLoggerConfig): () => void {
     activeSink = undefined
     closeActiveSink = undefined
     activeReader = undefined
+    activeFilterReader = undefined
     try {
         previousClose?.()
     } catch (error) {
@@ -92,6 +100,7 @@ export function initAuditLogger(config: AuditLoggerConfig): () => void {
         } else {
             const storage = new SqliteAuditStorage(config)
             activeReader = (query) => storage.read(query)
+            activeFilterReader = () => storage.readFilters()
             const withConsole = config.mode === 'sqlite+console'
             const color = config.mode === 'sqlite+console' ? (config.color ?? true) : false
             sink = (record) => {
@@ -112,6 +121,7 @@ export function initAuditLogger(config: AuditLoggerConfig): () => void {
             activeSink = undefined
             closeActiveSink = undefined
             activeReader = undefined
+            activeFilterReader = undefined
             try {
                 close()
             } catch (error) {
@@ -205,6 +215,10 @@ export class AuditLogReader {
     read(query: AuditLogQuery): AuditLogPage {
         if (activeReader === undefined) return { records: [], total: 0 }
         return activeReader(query)
+    }
+
+    readFilters(): AuditLogFilters {
+        return activeFilterReader?.() ?? { modules: [], types: [] }
     }
 }
 
