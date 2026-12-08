@@ -3,15 +3,14 @@ import fastifyCookie from '@fastify/cookie'
 import fastifyCors from '@fastify/cors'
 import { fastifyResponseValidation } from '@fastify/response-validation'
 import fastifySensible, { httpErrors } from '@fastify/sensible'
-import fastifyStatic from '@fastify/static'
 import fastify, { FastifyBaseLogger, FastifyInstance, RawReplyDefaultExpression, RawRequestDefaultExpression, RawServerBase } from 'fastify'
 import { type AcmeProvider, fastifyAcmeSecurePlugin, fastifyAcmeUnsecurePlugin, getCertAndKey } from 'fastify-acme'
-import { createReadStream } from 'fs'
 import { installIntoGlobal } from 'iterator-helpers-polyfill'
 import path from 'path'
 import z from 'zod'
 
 import { configureAjvFormats } from './ajv-formats.js'
+import { addStaticEndpoints } from './static.js'
 import type { AdmRpc, Rpc } from '../rpc/rpc.js'
 import { verifyAdminSecret } from '../auth/admin-secret.js'
 import type { RpcRequestContext } from '../rpc/rpc.js'
@@ -250,19 +249,4 @@ async function runCookieAuthEndpoint(
     const user = await endpoint.cookieAuth.authenticate(context)
     await endpoint.cookieAuth.verifyCsrf(context, user)
     return endpoint.action(user, body, context)
-}
-
-function addStaticEndpoints<S extends RawServerBase>(
-    server: FastifyInstance<S, RawRequestDefaultExpression<S>, RawReplyDefaultExpression<S>, FastifyBaseLogger>,
-    staticPath: string
-) {
-    const absStaticPath = path.resolve(staticPath)
-    const absIndexPath = path.join(absStaticPath, 'index.html')
-
-    server.register((s) => {
-        s.register(fastifyStatic, { root: absStaticPath })
-        s.setNotFoundHandler(async (_req, resp) => {
-            await resp.type('text/html').send(createReadStream(absIndexPath))
-        })
-    })
 }

@@ -150,6 +150,12 @@ Use `cliCommand()` for commands with parsed arguments. It keeps the `cmd-ts` par
 
 **Reason:** Local development does not need public TLS certificate issuance, while production needs an HTTP-01 endpoint and TLS for application traffic.
 
+## Do not serve dotfiles from the static directory
+
+**Decision:** With `@fastify/static` 11, retain its default of ignoring dotfiles and files under dot-directories. The existing SPA fallback responds with `index.html` when the static handler ignores such a path. Production ACME HTTP-01 requests remain handled separately by the ACME plugin.
+
+**Reason and compatibility:** Preventing accidental exposure of files such as `.env` is safer than retaining the previous default. Applications that intentionally served paths such as `/.well-known/` from `staticDir` must provide those files through another route; the SPA fallback is not the requested file or a 404 response.
+
 ## Register AJV formats on every validator instance
 
 **Decision:** The HTTP server's AJV plugin always installs standard formats. It installs comparison keywords only when they are missing, so validators created by `@fastify/response-validation` receive formats such as `date-time` even when their Ajv instance already has `formatMaximum`.

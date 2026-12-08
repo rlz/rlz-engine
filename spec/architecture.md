@@ -61,3 +61,5 @@ The sync helpers coordinate metadata and transfer; application-specific merging 
 `MongoStorage` wraps MongoDB access and reconciles configured collection indexes by removing obsolete named indexes and creating missing ones. Storage model helpers use string UUIDs and carry owner and synchronization metadata.
 
 `runServer` configures Fastify. Development serves on the unsecure port with CORS and static routes. Production starts the HTTP server for ACME HTTP-01 and redirects, obtains the certificate, then starts an HTTP/2-capable TLS server with HTTP/1 fallback and periodic certificate renewal. Both servers are closed by the returned shutdown function.
+
+Static files are served from `staticDir`; missing paths fall back to `index.html` for client-side routing. Since `@fastify/static` 11, dotfiles and files under dot-directories are ignored by the static handler and therefore receive the same SPA fallback instead of their contents. Applications that previously served files from paths such as `/.well-known/` through `staticDir` must provide another route for them. ACME HTTP-01 is handled separately by the unsecure server's ACME plugin.

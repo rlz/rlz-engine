@@ -74,6 +74,8 @@ The server implementation is in `back/http/server.js`. Its low-level `runServer(
 
 `domain`, `certDir`, and `staticDir` are required. Optional settings include `debug`, `unsecurePort`, `securePort`, `auditRetentionMs`, `auditMaxRecords`, `auditSqlite`, and `acmeProvider`. The server registers all RPC modules held by the engine. Development serves HTTP with CORS and static files. Production runs an HTTP-01 challenge and redirect server alongside a TLS server with HTTP/2 and HTTP/1 support, and renews certificates periodically. CORS is available only in development and does not allow credentials; production serves static files and RPC from the same HTTPS origin. The returned shutdown function closes the servers and logging storage. The `http start` CLI command keeps the process active until a termination signal.
 
+Static serving ignores dotfiles and files under dot-directories, including `/.well-known/`; these paths receive the SPA `index.html` fallback instead of the file. Serve intentionally public dot-path resources through another route. ACME HTTP-01 uses the separate ACME handler and does not depend on these static files.
+
 Both HTTP servers redact request-body fields whose names contain `password`, `token`, `secret`, or `authorization` before Fastify serializes request data for logging. Redaction affects serialized output and keeps the values available to route handlers.
 
 By default, non-debug production writes audit logs to `logs.sqlite`. Development and debug mode use colored console output. Set `auditSqlite: true` (or pass `--audit-sqlite` to `http start`) to write SQLite records alongside console output. Retention defaults to 30 days and the maximum record count defaults to 100,000.
