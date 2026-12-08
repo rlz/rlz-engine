@@ -4,8 +4,6 @@ import { join } from 'node:path'
 
 import responseValidation from '@fastify/response-validation'
 import sensible, { httpErrors } from '@fastify/sensible'
-import type { Plugin } from 'ajv'
-import formatsPlugin from 'ajv-formats'
 import fastifyCookie from '@fastify/cookie'
 import fastify from 'fastify'
 import { describe, expect, it } from 'vitest'
@@ -16,6 +14,7 @@ import { CSRF_TOKEN_HEADER, makeCsrfToken, verifyCsrfToken } from '../src/back/a
 import { getAuditLogger, initAuditLogger } from '../src/back/logger/audit-logger.js'
 import { LOGGER_MODULE } from '../src/back/logger/module.js'
 import { rlzEngine } from '../src/back/engine.js'
+import { configureAjvFormats } from '../src/back/http/ajv-formats.js'
 import { generateAdmAuthClient, generateAdmClient, generateClient } from '../src/back/rpc/gen.js'
 import { registerRpcRoutes } from '../src/back/http/server.js'
 import { admRpc, type AdmRpc, rpc } from '../src/back/rpc/rpc.js'
@@ -208,10 +207,10 @@ describe('RPC contracts', () => {
         expect(generated).toContain('time: string')
         expect(generated).toContain('duration: Duration')
         expect(generated).toContain('rpcCall<RpcWireBodyMarketPricesV1, RpcWireRespMarketPricesV1>')
-        expect(generated).toContain('encodeRpcDate(body["from"])')
+        expect(generated).toContain('encodeRpcDate(body["from"]!)')
         expect(generated).toContain('body["rows"].map(item =>')
         expect(generated).toContain('Object.entries(body["byId"])')
-        expect(generated).toContain('decodeRpcDuration((response as RpcWireRespMarketPricesV1)["duration"])')
+        expect(generated).toContain('decodeRpcDuration((response as RpcWireRespMarketPricesV1)["duration"]!)')
     })
 
     it('generates typed administrative client methods using the admin secret transport', () => {
@@ -352,9 +351,9 @@ describe('RPC contracts', () => {
         getAuditLogger('APP').info({ type: 'user.created', userId: 'user-1' })
         getAuditLogger('OTHER').error({ type: 'request.failed' })
 
-        const app = fastify({ ajv: { plugins: [formatsPlugin.default as unknown as Plugin<unknown>] } })
+        const app = fastify({ ajv: { plugins: [configureAjvFormats] } })
         await app.register(sensible)
-        await app.register(responseValidation)
+        await app.register(responseValidation, { ajv: { plugins: [configureAjvFormats] } })
         const originalDirectory = process.cwd()
         process.chdir(workingDirectory)
         await registerRpcRoutes(app, [], [LOGGER_MODULE.makeAdmRpc()])

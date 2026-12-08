@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { writeAdminSecretHash } from '../src/back/auth/admin-secret.js'
 import { CERTIFICATE_MODULE } from '../src/back/certificate/module.js'
+import { configureAjvFormats } from '../src/back/http/ajv-formats.js'
 import { registerRpcRoutes } from '../src/back/http/server.js'
 
 describe('certificate administration', () => {
@@ -26,9 +27,9 @@ describe('certificate administration', () => {
         const secret = 'a-valid-certificate-admin-secret'
         await writeAdminSecretHash(join(workingDirectory, 'auth', 'admin-secret'), secret)
 
-        const app = fastify()
+        const app = fastify({ ajv: { plugins: [configureAjvFormats] } })
         await app.register(sensible)
-        await app.register(responseValidation)
+        await app.register(responseValidation, { ajv: { plugins: [configureAjvFormats] } })
         const originalDirectory = process.cwd()
         process.chdir(workingDirectory)
         await registerRpcRoutes(

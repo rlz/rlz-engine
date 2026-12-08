@@ -211,7 +211,7 @@ const modules: AdmModule[] = [
 <AdminApp modules={modules} />
 ```
 
-The disposable administration demo in `demo/admin` runs the shell and audit-log module directly from `src/`, with in-memory example records and mocked administrative RPC. Run `npm run demo` from the repository root to start Vite with live source updates; the demo credential is `demo-admin-secret`. The directory is not part of the published package and can be removed independently.
+The disposable administration demo in `demo/admin` runs the shell and audit-log module directly from `src/`, using a local Fastify server, real administrative RPC, and SQLite storage. Run `npm run demo` from the repository root to start it with Vite live updates; the demo signs in automatically with the development credential `demo-admin-secret`. Each start recreates the ignored demo data directory and seeds sample audit records. The directory is not part of the published package and can be removed independently.
 
 Administration modules can use the shared in-memory auth state for protected RPC calls. Pair each `setAdminSecret()` call with `clearAdminSecret()` for the same owner; `getAdminAuth()` returns the current `AdmAuthParam` or throws when no module owns an authenticated session.
 
@@ -229,4 +229,4 @@ npm test
 
 Auth storage integration tests can run against a local MongoDB by setting `MONGODB_TEST_URI`, for example `MONGODB_TEST_URI=mongodb://127.0.0.1:27017 npm test -- --run tests/auth-storage.integration.test.ts`. They create and drop a uniquely named test database.
 
-The package uses TypeScript, Vitest, ESLint, and Prettier. Read `spec/` before changing behavior, keep it current when a design or contract changes, and track accepted future work in `todo.md`.
+The package uses TypeScript, Vitest, Oxlint, and Oxfmt. Run `npm run lint` and `npm run format:check` to check the code. Read `spec/` before changing behavior, keep it current when a design or contract changes, and track accepted future work in `todo.md`.
