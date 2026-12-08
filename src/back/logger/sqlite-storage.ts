@@ -51,6 +51,7 @@ export class SqliteAuditStorage {
                 CREATE INDEX IF NOT EXISTS audit_logs_module_time_id ON audit_logs (module, time, id);
                 CREATE INDEX IF NOT EXISTS audit_logs_level_time_id ON audit_logs (level, time, id);
                 CREATE INDEX IF NOT EXISTS audit_logs_module_level_time_id ON audit_logs (module, level, time, id);
+                CREATE INDEX IF NOT EXISTS audit_logs_type ON audit_logs (type);
             `)
             this.insertRecord = this.db.prepare(`
                 INSERT INTO audit_logs (time, level, module, type, data, error)
@@ -171,7 +172,10 @@ function readAuditLogDatabase(db: DatabaseSync, query: AuditLogQuery): AuditLogP
         const orderedLevels: readonly AuditRecord['level'][] = ['fatal', 'error', 'warn', 'info', 'debug', 'trace']
         const minimumIndex = orderedLevels.indexOf(query.minLevel)
         const includedLevels = orderedLevels.slice(0, minimumIndex + 1)
-        conditions.push(`level IN (${includedLevels.map(() => '?').join(', ')})`)
+        // The default trace filter includes every supported level. Avoid a level-index scan
+        // and full sort of the time range before each page; preserve filtering of invalid levels.
+        const levelColumn = query.minLevel === 'trace' && query.level === undefined ? '+level' : 'level'
+        conditions.push(`${levelColumn} IN (${includedLevels.map(() => '?').join(', ')})`)
         values.push(...includedLevels)
     }
 

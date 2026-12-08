@@ -54,6 +54,8 @@ These are decisions evidenced by the current implementation. Add or revise entri
 
 **Implementation status:** `src/back/logger/sqlite-storage.ts` reads and writes audit records synchronously through `node:sqlite`, creates time/module/level indexes, prunes on startup and hourly, and closes with the server. `getAuditLogReader()` filters by inclusive time bounds, module, and level, and paginates newest-first with a stable time-and-ID order and a page limit of 1000. When SQLite is not the active sink, it returns an empty page. `LOGGER_MODULE.makeCli()` provides `logger logs` for filtered output from an existing SQLite file opened read-only, using the same colored, multi-line formatter as the live console sink. `AuditLogger` isolates sink errors and reports them to stderr; SystemLogger continues writing production records to stdout. `runServer` selects SQLite-only in non-debug production, console-only in debug/development by default, and combined output when SQLite is enabled alongside console logging.
 
+The storage creates a type index for distinct filter values. For the default `trace` minimum-level filter, it avoids selecting the level index so SQLite can read pages in time order without sorting the entire range. Existing databases acquire the new index at startup; its initial creation may take time and disk space. Reads remain synchronous and the UI still loads all pages in the selected range.
+
 ## Use Bearer tokens for RPC authentication
 
 **Status:** Superseded by cookie-authenticated user RPC. The generic Bearer credential callback described here has been removed; administrative RPC retains its separate admin-secret Bearer contract.

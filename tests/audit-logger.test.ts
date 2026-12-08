@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { getAuditLogger, getAuditLogReader, initAuditLogger } from '../src/back/logger/audit-logger.js'
@@ -83,6 +84,38 @@ describe('audit logger', () => {
                 .records.map(({ level }) => level)
                 .sort()
         ).toEqual(['error', 'fatal', 'warn'])
+    })
+
+    it('indexes types in an existing database and preserves trace filtering', async () => {
+        workingDirectory = await mkdtemp(join(tmpdir(), 'rlz-engine-audit-'))
+        const path = join(workingDirectory, 'logs.sqlite')
+        const db = new DatabaseSync(path)
+        db.exec(`
+            CREATE TABLE audit_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, time TEXT NOT NULL, level TEXT NOT NULL,
+                module TEXT NOT NULL, type TEXT NOT NULL, data TEXT, error TEXT
+            ) STRICT;
+            INSERT INTO audit_logs (time, level, module, type) VALUES
+                ('2026-01-01T00:00:00.000Z', 'info', 'APP', 'valid'),
+                ('2026-01-01T00:00:01.000Z', 'unknown', 'APP', 'invalid');
+        `)
+        db.close()
+
+        closeLogger = initAuditLogger({ mode: 'sqlite', path, retentionMs: 100 * 365 * 24 * 60 * 60 * 1000, maxRecords: 100 })
+        expect(getAuditLogReader().readFilters()).toEqual({ modules: ['APP'], types: ['invalid', 'valid'] })
+        expect(
+            getAuditLogReader()
+                .read({ minLevel: 'trace', limit: 10, offset: 0 })
+                .records.map(({ type }) => type)
+        ).toEqual(['valid'])
+
+        const inspection = new DatabaseSync(path, { readOnly: true })
+        try {
+            const plan = inspection.prepare('EXPLAIN QUERY PLAN SELECT DISTINCT type FROM audit_logs ORDER BY type').all()
+            expect(plan.some((row) => String(row.detail).includes('COVERING INDEX audit_logs_type'))).toBe(true)
+        } finally {
+            inspection.close()
+        }
     })
 
     it('filters by multiple included or excluded modules and inclusive time bounds', async () => {

@@ -2,6 +2,8 @@
 
 Future work, kept separate from current behavior. Add only agreed or clearly actionable items and update the list as work is completed.
 
+- [x] Reduce audit query blocking: index distinct event types and avoid a full sort for the default trace filter. Production latency still needs verification with the actual dataset.
+
 - [x] Enable Oxlint's type-aware `typescript/no-deprecated` rule and update deprecated API usages found by it.
 
 - [x] Подготовлен `rlz-engine@1.0.69`: `AdminApp` использует круглую иконку выхода, меньшие отступы основной области и всю доступную ширину контента. Публикация остаётся за пользователем.
@@ -10,6 +12,7 @@ Future work, kept separate from current behavior. Add only agreed or clearly act
 - [x] Подготовлен `rlz-engine@1.0.72`: диалог выбора диапазона даты/времени вынесен в `DateTimeRangePicker`; audit-log и certificate RPC даты используют ISO datetime и Luxon `DateTime` в сгенерированных клиентах. Публикация остаётся за пользователем.
 - [x] Подготовлен `rlz-engine@1.0.73`: улучшены фильтры, график и работа с JSON в журнале аудита, добавлен RPC для вариантов фильтров и обновлено системное логирование. Публикация остаётся за пользователем.
 - [x] Опубликован `rlz-engine@1.0.74`: `@fastify/static` 11 больше не отдаёт скрытые файлы из `staticDir`; такие запросы получают SPA fallback.
+- [x] Опубликован `rlz-engine@1.0.75`: снижена нагрузка запросов журнала аудита.
 - [x] В `rlz-engine@1.0.68` RPC-клиент начал генерировать Luxon `DateTime<true>` для ISO date/datetime и `Duration` для duration; сгенерированные методы содержат явные преобразования полей по Zod-схеме, ISO time остаётся строкой.
 
 - Replace the TypeScript 6 Compiler API compatibility package with TypeScript 7 when TypeScript 7 exposes a suitable API and `zod-to-ts` supports it.
