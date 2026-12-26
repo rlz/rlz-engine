@@ -1,6 +1,6 @@
 {
     "name": "rlz-engine",
-    "version": "1.0.75",
+    "version": "1.0.76",
     "description": "Deps and tools for my style of development",
     "engines": {
         "node": ">=22.13.0"
@@ -44,7 +44,7 @@
         "@types/react-dom": "^19.2.4",
         "@typescript/native": "npm:typescript@^7.0.2",
         "@vitest/coverage-v8": "^5.0.5",
-        "oxfmt": "^0.82.0",
+        "oxfmt": "^0.84.0",
         "oxlint": "^1.88.0",
         "oxlint-tsgolint": "^7.0.2004",
         "tsx": "^4.23.12",
@@ -61,7 +61,7 @@
         "@fastify/response-validation": "^3.0.4",
         "@fastify/sensible": "^6.0.5",
         "@fastify/static": "^11.0.0",
-        "@fontsource/roboto": "^5.3.0",
+        "@fontsource/roboto": "^6.0.0",
         "@mui/icons-material": "^9.3.1",
         "@mui/material": "^9.3.1",
         "@mui/x-charts": "^9.16.0",
@@ -77,7 +77,7 @@
         "fastify-plugin": "^6.0.0",
         "iterator-helpers-polyfill": "^3.0.1",
         "luxon": "^3.7.2",
-        "mongodb": "^7.5.0",
+        "mongodb": "^8.0.0",
         "react-resize-detector": "^12.3.0",
         "react-router-dom": "^7.18.2",
         "uuidv7": "^1.2.1",
