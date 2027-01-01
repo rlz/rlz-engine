@@ -26,7 +26,8 @@ export function verifyCsrfToken(expected: string, provided: string | string[] | 
 /** Reject requests whose browser Origin does not match the request's own origin. */
 export function assertSameOrigin(request: Pick<RpcRequestContext['request'], 'headers' | 'protocol'>): void {
     const originHeader = request.headers.origin
-    const hostHeader = request.headers.host
+    // HTTP/2 carries the request authority in a pseudo-header rather than Host.
+    const hostHeader = request.headers[':authority'] ?? request.headers.host
     const origin = Array.isArray(originHeader) ? undefined : originHeader
     const host = Array.isArray(hostHeader) ? undefined : hostHeader
 

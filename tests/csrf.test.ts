@@ -25,4 +25,13 @@ describe('cookie-auth security helpers', () => {
         expect(() => assertSameOrigin(request(undefined))).toThrow()
         expect(() => assertSameOrigin(request('null'))).toThrow()
     })
+
+    it('checks HTTP/2 authority against the origin, without accepting a forged Host', () => {
+        const request = (origin: string, authority: string, host?: string) =>
+            ({ headers: { origin, ':authority': authority, host }, protocol: 'https' }) as unknown as FastifyRequest
+
+        expect(() => assertSameOrigin(request('https://app.example.com', 'app.example.com'))).not.toThrow()
+        expect(() => assertSameOrigin(request('https://attacker.example', 'app.example.com'))).toThrow()
+        expect(() => assertSameOrigin(request('https://attacker.example', 'app.example.com', 'attacker.example'))).toThrow()
+    })
 })
