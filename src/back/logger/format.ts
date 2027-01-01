@@ -20,6 +20,15 @@ export function formatAuditRecord(record: AuditRecord, color = true): string {
             ? ''
             : Object.entries(record.data)
                   .map(([key, value]) => {
+                      if (key === 'err' && typeof value === 'object' && value !== null && !Array.isArray(value)) {
+                          const { stack, ...fields } = value as Record<string, unknown>
+                          if (typeof stack === 'string') {
+                              const metadata = Object.keys(fields).length
+                                  ? ` ${inspect(fields, { colors: color, compact: true, depth: 1, breakLength: Infinity })}`
+                                  : ''
+                              return `\n    ${key}:${metadata}\n    ${stack.replaceAll('\n', '\n    ')}`
+                          }
+                      }
                       const formattedValue = inspect(value, { colors: color, compact: true, depth: 1, breakLength: Infinity })
                       return `\n    ${key}: ${formattedValue.replaceAll('\n', '\n    ')}`
                   })

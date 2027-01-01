@@ -4,7 +4,7 @@ Future work, kept separate from current behavior. Add only agreed or clearly act
 
 - [x] Accept HTTP/2 `:authority` in same-origin checks, retaining host and protocol validation.
 
-- Improve development console formatting of Fastify errors serialized in the `err` field: render their stack traces across readable lines instead of displaying escaped newlines inside an object.
+- [x] Improve development console formatting of Fastify errors serialized in the `err` field: render their stack traces across readable lines instead of displaying escaped newlines inside an object.
 
 - [x] Reduce audit query blocking: index distinct event types and avoid a full sort for the default trace filter. Production latency still needs verification with the actual dataset.
 
