@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import fastify from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { getAuditLogger, getAuditLogReader, initAuditLogger } from '../src/back/logger/audit-logger.js'
@@ -167,5 +168,30 @@ describe('audit logger', () => {
                 }
             ]
         })
+    })
+
+    it('omits request query parameters from Fastify logs', async () => {
+        workingDirectory = await mkdtemp(join(tmpdir(), 'rlz-engine-audit-'))
+        closeLogger = initAuditLogger({
+            mode: 'sqlite',
+            path: join(workingDirectory, 'logs.sqlite'),
+            retentionMs: 60_000,
+            maxRecords: 100,
+            cleanupIntervalMs: 60_000
+        })
+        const app = fastify({ loggerInstance: new SystemLogger('http', { debug: true }) })
+        app.get('/authorize', async () => ({ ok: true }))
+        try {
+            await app.inject({ method: 'GET', url: '/authorize?state=private-state&code_challenge=private-challenge' })
+            const records = getAuditLogReader().read({ module: 'SYSTEM', limit: 100, offset: 0 }).records
+            expect(JSON.stringify(records)).not.toContain('private-state')
+            expect(JSON.stringify(records)).not.toContain('private-challenge')
+            expect(JSON.stringify(records)).toContain('/authorize?[REDACTED]')
+            app.log.child({ req: { url: '/authorize?state=child-secret' } }).info('bound request')
+            const updated = getAuditLogReader().read({ module: 'SYSTEM', limit: 100, offset: 0 }).records
+            expect(JSON.stringify(updated)).not.toContain('child-secret')
+        } finally {
+            await app.close()
+        }
     })
 })

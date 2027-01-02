@@ -8,6 +8,8 @@ describe('request body redaction', () => {
         const body = {
             domain: 'example.test',
             password: 'hidden',
+            code: 'hidden-code',
+            code_verifier: 'hidden-verifier',
             telegramBotToken: 'hidden',
             engines: [{ name: 'main', accessSecret: 'hidden', targets: ['target-id'] }]
         }
@@ -18,6 +20,8 @@ describe('request body redaction', () => {
         expect(redacted).toEqual({
             domain: 'example.test',
             password: '[REDACTED]',
+            code: '[REDACTED]',
+            code_verifier: '[REDACTED]',
             telegramBotToken: '[REDACTED]',
             engines: [{ name: 'main', accessSecret: '[REDACTED]', targets: ['target-id'] }]
         })

@@ -1,6 +1,6 @@
 {
     "name": "rlz-engine",
-    "version": "1.0.78",
+    "version": "1.0.79",
     "description": "Deps and tools for my style of development",
     "engines": {
         "node": ">=22.13.0"

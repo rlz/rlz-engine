@@ -87,19 +87,29 @@ function normalizeLog(obj: unknown, msg: unknown, args: unknown[], bindings: Bin
     let message = typeof obj === 'string' ? obj : typeof msg === 'string' ? msg : ''
     if (typeof obj === 'string' && typeof msg === 'string') message = msg
     const data: Record<string, unknown> = { ...bindings }
+    for (const key of ['req', 'request']) {
+        if (key in data) data[key] = redactRequestUrl(data[key])
+    }
     let error: Error | undefined
     for (const value of values) {
         if (value instanceof Error) error = value
         else if (isRecord(value)) {
             for (const [key, field] of Object.entries(value)) {
                 const serializer = serializers[key as keyof LogSerializers] as ((value: unknown) => unknown) | undefined
-                data[key] = serializer === undefined ? field : serializer(field as never)
+                const serialized = serializer === undefined ? field : serializer(field as never)
+                data[key] = key === 'req' || key === 'request' ? redactRequestUrl(serialized) : serialized
             }
         }
     }
     if (typeof obj !== 'string' && typeof msg === 'string') message = msg
     if (!message) message = error?.message ?? 'Log record'
     return { message, ...(Object.keys(data).length ? { data: jsonSafe(data) } : {}), ...(error ? { error } : {}) }
+}
+
+function redactRequestUrl(value: unknown): unknown {
+    if (!isRecord(value) || typeof value.url !== 'string') return value
+    const index = value.url.indexOf('?')
+    return index < 0 ? value : { ...value, url: `${value.url.slice(0, index)}?[REDACTED]` }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

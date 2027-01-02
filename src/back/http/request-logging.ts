@@ -1,6 +1,6 @@
 import type { FastifyBaseLogger, FastifyInstance, RawReplyDefaultExpression, RawRequestDefaultExpression, RawServerBase } from 'fastify'
 
-const sensitiveFieldPattern = /password|token|secret|authorization/i
+const sensitiveFieldPattern = /password|token|secret|authorization|^code$|^code_?verifier$/i
 
 export function redactSensitiveRequestBody(value: unknown): unknown {
     if (Array.isArray(value)) {
