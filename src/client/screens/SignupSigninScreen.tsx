@@ -1,10 +1,10 @@
-import { Box, Button, CircularProgress, Stack, Tab, Tabs, TextField, Typography } from '@mui/material'
-import React from 'react'
-import { JSX, useCallback, useEffect, useState } from 'react'
+import { Visibility, VisibilityOff } from '@mui/icons-material'
+import { Alert, Button, CircularProgress, IconButton, InputAdornment, Stack, Tab, Tabs, TextField, Typography } from '@mui/material'
+import React, { type SubmitEvent, type JSX, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { z } from 'zod'
 
-import { AuthState, useAuthState } from '../state/auth.js'
+import { useAuthState } from '../state/auth.js'
 
 export interface SignupSigninAuthClient {
     signup: (name: string, email: string, password: string) => Promise<void>
@@ -53,190 +53,151 @@ export function SignupSigninScreen({ appName, authClient }: SignupSigninScreenPr
             <Tabs
                 value={tab}
                 variant={'fullWidth'}
-                onChange={(_, tab) => {
-                    void navigate(`/${tab}`)
+                onChange={(_, value: string) => {
+                    void navigate(`/${value}`)
                 }}
             >
                 <Tab value={'signin'} label={'Signin'} />
                 <Tab value={'signup'} label={'Signup'} />
             </Tabs>
-            {tab === 'signup' && <SignupForm authClient={authClient} />}
-            {tab === 'signin' && <SigninForm authClient={authClient} />}
+            {tab === 'signup' && <AuthForm authClient={authClient} signup />}
+            {tab === 'signin' && <AuthForm authClient={authClient} signup={false} />}
         </Stack>
     )
 }
 
-function SignupForm({ authClient }: { authClient: SignupSigninAuthClient }) {
-    const navigate = useNavigate()
-    const login = useAuthState((i) => i.login)
-    const [syncInProgress, setSyncInProgress] = useState(false)
-    const [name, setName] = useState('')
-    const [nameActivated, setNameActivated] = useState(false)
-    const [email, setEmail] = useState('')
-    const [emailActivated, setEmailActivated] = useState(false)
-    const [password, setPassword] = useState('')
-    const [passwordActivated, setPasswordActivated] = useState(false)
-    const [password2, setPassword2] = useState('')
-    const [password2Activated, setPassword2Activated] = useState(false)
-
-    const doSignUp = useCallback(() => {
-        setSyncInProgress(true)
-        setTimeout(async () => {
-            try {
-                await signup(authClient, login, name, email, password, password2)
-                void navigate('/')
-            } finally {
-                setSyncInProgress(false)
-            }
-        }, 0)
-    }, [name, email, password, password2])
-
+function PasswordField({
+    label,
+    value,
+    onChange,
+    autoComplete,
+    error,
+    helperText
+}: {
+    label: string
+    value: string
+    onChange: (value: string) => void
+    autoComplete: string
+    error?: boolean
+    helperText?: string
+}): JSX.Element {
+    const [visible, setVisible] = useState(false)
     return (
-        <Stack sx={{ gap: 2, mt: 2 }}>
-            <TextField
-                label={'Name'}
-                value={name}
-                error={nameActivated && name === ''}
-                helperText={nameActivated ? (name === '' ? 'Name sholud not be empty' : 'ok') : 'required'}
-                onChange={(e) => {
-                    setNameActivated(true)
-                    setName(e.target.value)
-                }}
-                autoFocus
-            />
-            <TextField
-                label={'E-mail'}
-                type={'email'}
-                value={email}
-                error={emailActivated && !isValidEmail(email)}
-                helperText={emailActivated ? (isValidEmail(email) ? 'ok' : 'Invalid e-mail address') : 'required'}
-                onChange={(e) => setEmail(e.target.value)}
-                onFocus={() => setEmailActivated(true)}
-            />
-            <TextField
-                label={'Password'}
-                type={'password'}
-                value={password}
-                error={passwordActivated && password.length < 12}
-                helperText={passwordActivated ? (password.length < 12 ? 'Use at least 12 characters' : 'ok') : 'required'}
-                onChange={(e) => setPassword(e.target.value)}
-                onFocus={() => setPasswordActivated(true)}
-            />
-            <TextField
-                label={'Confirm password'}
-                type={'password'}
-                value={password2}
-                error={password2Activated && password2 !== password}
-                helperText={password2Activated ? (password2 !== password ? 'Do not match' : 'ok') : 'required'}
-                onChange={(e) => setPassword2(e.target.value)}
-                onFocus={() => setPassword2Activated(true)}
-                onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                        doSignUp()
-                    }
-                }}
-            />
-            <Box sx={{ m: 1, position: 'relative' }}>
-                <Button
-                    variant={'contained'}
-                    fullWidth
-                    disabled={name === '' || !isValidEmail(email) || password.length < 12 || password2 !== password || syncInProgress}
-                    onClick={doSignUp}
-                >
-                    {'Signup'}
-                </Button>
-                {syncInProgress && (
-                    <CircularProgress
-                        size={24}
-                        sx={{
-                            position: 'absolute',
-                            top: '50%',
-                            left: '50%',
-                            marginTop: '-12px',
-                            marginLeft: '-12px'
-                        }}
-                    />
-                )}
-            </Box>
-        </Stack>
+        <TextField
+            label={label}
+            type={visible ? 'text' : 'password'}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            autoComplete={autoComplete}
+            error={error}
+            helperText={helperText}
+            slotProps={{
+                input: {
+                    endAdornment: (
+                        <InputAdornment position={'end'}>
+                            <IconButton
+                                aria-label={visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+                                onClick={() => setVisible((previous) => !previous)}
+                                edge={'end'}
+                            >
+                                {visible ? <VisibilityOff /> : <Visibility />}
+                            </IconButton>
+                        </InputAdornment>
+                    )
+                }
+            }}
+        />
     )
 }
 
-async function signup(
-    authClient: SignupSigninAuthClient,
-    login: AuthState['login'],
-    name: string,
-    email: string,
-    password: string,
-    password2: string
-) {
-    if (name === '' || !isValidEmail(email) || password.length < 12 || password2 !== password) {
-        return
+function AuthForm({ authClient, signup }: { authClient: SignupSigninAuthClient; signup: boolean }): JSX.Element {
+    const navigate = useNavigate()
+    const login = useAuthState((state) => state.login)
+    const [name, setName] = useState('')
+    const [email, setEmail] = useState('')
+    const [password, setPassword] = useState('')
+    const [confirmation, setConfirmation] = useState('')
+    const [pending, setPending] = useState(false)
+    const [error, setError] = useState('')
+    const submitting = useRef(false)
+    const valid =
+        name !== '' &&
+        password !== '' &&
+        (!signup || (z.email().safeParse(email).success && password.length >= 12 && confirmation === password))
+
+    async function submit(event: SubmitEvent<HTMLFormElement>): Promise<void> {
+        event.preventDefault()
+        if (!valid || submitting.current) return
+        submitting.current = true
+        setPending(true)
+        setError('')
+        try {
+            if (signup) await authClient.signup(name, email, password)
+            const session = await authClient.signin(name, password)
+            login(session.id, session.name, session.email, session.csrfToken)
+            void navigate('/')
+        } catch {
+            setError(
+                signup
+                    ? 'Registration or sign in failed. Please check your details and try again.'
+                    : 'Sign in failed. Please check your details and try again.'
+            )
+        } finally {
+            submitting.current = false
+            setPending(false)
+        }
     }
 
-    await authClient.signup(name, email, password)
-    await signin(authClient, login, name, password)
-}
-
-function SigninForm({ authClient }: { authClient: SignupSigninAuthClient }) {
-    const login = useAuthState((i) => i.login)
-    const [syncInProgress, setSyncInProgress] = useState(false)
-    const navigate = useNavigate()
-    const [name, setName] = useState('')
-    const [password, setPassword] = useState('')
-
-    const doSignIn = useCallback(() => {
-        setSyncInProgress(true)
-        setTimeout(async () => {
-            try {
-                await signin(authClient, login, name, password)
-                void navigate('/')
-            } finally {
-                setSyncInProgress(false)
-            }
-        }, 0)
-    }, [name, password])
-
     return (
-        <Stack sx={{ gap: 2, mt: 2 }}>
-            <TextField label={'Name'} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-            <TextField
+        <Stack
+            component={'form'}
+            onSubmit={(event: SubmitEvent<HTMLFormElement>) => {
+                void submit(event)
+            }}
+            noValidate
+            sx={{ gap: 2, mt: 2 }}
+        >
+            <TextField label={'Name'} value={name} onChange={(event) => setName(event.target.value)} autoComplete={'username'} autoFocus />
+            {signup && (
+                <TextField
+                    label={'E-mail'}
+                    type={'email'}
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    autoComplete={'email'}
+                    error={email !== '' && !z.email().safeParse(email).success}
+                    helperText={'Required'}
+                />
+            )}
+            <PasswordField
                 label={'Password'}
-                type={'password'}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                        doSignIn()
-                    }
-                }}
+                onChange={setPassword}
+                autoComplete={signup ? 'new-password' : 'current-password'}
+                error={signup && password !== '' && password.length < 12}
+                helperText={signup ? 'Use at least 12 characters' : undefined}
             />
-            <Box sx={{ m: 1, position: 'relative' }}>
-                <Button variant={'contained'} fullWidth disabled={name === '' || password === '' || syncInProgress} onClick={doSignIn}>
-                    {'Signin'}
-                </Button>
-                {syncInProgress && (
-                    <CircularProgress
-                        size={24}
-                        sx={{
-                            position: 'absolute',
-                            top: '50%',
-                            left: '50%',
-                            marginTop: '-12px',
-                            marginLeft: '-12px'
-                        }}
-                    />
-                )}
-            </Box>
+            {signup && (
+                <PasswordField
+                    label={'Confirm password'}
+                    value={confirmation}
+                    onChange={setConfirmation}
+                    autoComplete={'new-password'}
+                    error={confirmation !== '' && confirmation !== password}
+                    helperText={confirmation !== '' && confirmation !== password ? 'Passwords do not match' : 'Required'}
+                />
+            )}
+            {error && <Alert severity={'error'}>{error}</Alert>}
+            <Button
+                type={'submit'}
+                variant={'contained'}
+                fullWidth
+                disabled={!valid || pending}
+                sx={{ minHeight: 56 }}
+                startIcon={pending ? <CircularProgress size={18} color={'inherit'} /> : undefined}
+            >
+                {signup ? 'Signup' : 'Signin'}
+            </Button>
         </Stack>
     )
-}
-
-async function signin(authClient: SignupSigninAuthClient, login: AuthState['login'], name: string, password: string) {
-    const resp = await authClient.signin(name, password)
-    login(resp.id, resp.name, resp.email, resp.csrfToken)
-}
-
-function isValidEmail(s: string): boolean {
-    return z.email().safeParse(s).success
 }
