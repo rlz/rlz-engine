@@ -3,7 +3,14 @@ import fastifyCookie from '@fastify/cookie'
 import fastifyCors from '@fastify/cors'
 import { fastifyResponseValidation } from '@fastify/response-validation'
 import fastifySensible, { httpErrors } from '@fastify/sensible'
-import fastify, { FastifyBaseLogger, FastifyInstance, RawReplyDefaultExpression, RawRequestDefaultExpression, RawServerBase } from 'fastify'
+import fastify, {
+    FastifyBaseLogger,
+    FastifyInstance,
+    FastifyPluginAsync,
+    RawReplyDefaultExpression,
+    RawRequestDefaultExpression,
+    RawServerBase
+} from 'fastify'
 import { type AcmeProvider, fastifyAcmeSecurePlugin, fastifyAcmeUnsecurePlugin, getCertAndKey } from 'fastify-acme'
 import { installIntoGlobal } from 'iterator-helpers-polyfill'
 import path from 'path'
@@ -39,6 +46,8 @@ export interface RunServerParams {
     /** Certificate authority used for ACME issuance and renewal. Defaults to Let's Encrypt. */
     acmeProvider?: AcmeProvider
     staticDir: string
+    /** Application-owned routes, registered on the development or secure server. */
+    routes?: FastifyPluginAsync
     rpc: readonly Rpc[]
     admRpc: readonly AdmRpc[]
 }
@@ -55,6 +64,7 @@ export async function runServer({
     staticDir,
     securePort,
     unsecurePort,
+    routes,
     rpc,
     admRpc
 }: RunServerParams): Promise<() => Promise<void>> {
@@ -90,6 +100,8 @@ export async function runServer({
             })
 
             await registerRpcRoutes(httpServer, rpc, admRpc)
+
+            await registerApplicationRoutes(httpServer, routes)
 
             addStaticEndpoints(httpServer, staticDir)
 
@@ -143,6 +155,8 @@ export async function runServer({
 
         await registerRpcRoutes(httpsServer, rpc, admRpc)
 
+        await registerApplicationRoutes(httpsServer, routes)
+
         httpsServer.all('/rpc/*', async () => {
             return httpErrors.notFound()
         })
@@ -162,6 +176,13 @@ export async function runServer({
         closeAuditLogger()
         throw error
     }
+}
+
+export async function registerApplicationRoutes<S extends RawServerBase>(
+    server: FastifyInstance<S, RawRequestDefaultExpression<S>, RawReplyDefaultExpression<S>, FastifyBaseLogger>,
+    routes?: FastifyPluginAsync
+): Promise<void> {
+    if (routes !== undefined) await server.register(routes)
 }
 
 export async function registerRpcRoutes<S extends RawServerBase>(

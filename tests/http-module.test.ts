@@ -57,6 +57,22 @@ describe('HTTP module CLI', () => {
         expect(runServerMock).not.toHaveBeenCalled()
     })
 
+    it('passes application routes through to the server', async () => {
+        const routes = vi.fn(async () => {})
+        runServerMock.mockResolvedValue(vi.fn(async () => {}))
+        const module = HTTP_MODULE.makeCli({
+            production: false,
+            domain: 'localhost',
+            certDir: './certs',
+            staticDir: './web',
+            routes
+        })
+
+        await module.commands.start.handler({ debug: false, auditSqlite: false }, await rlzEngine())
+
+        expect(runServerMock).toHaveBeenCalledWith(expect.objectContaining({ routes }))
+    })
+
     it('shuts down the server when the after hook fails', async () => {
         const shutdown = vi.fn(async () => {})
         runServerMock.mockResolvedValue(shutdown)
